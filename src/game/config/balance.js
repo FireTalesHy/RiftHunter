@@ -37,7 +37,7 @@ export const BALANCE = {
     choices: 3,
     favoriteShare: 0.6, // part des tirages pris dans les favorites éligibles
     favoritesMax: 5,
-    rarityWeights: { commune: 50, rare: 28, epique: 14, legendaire: 6 },
+    rarityWeights: { commune: 50, rare: 28, epique: 14, maudite: 5, legendaire: 6, mythique: 2 },
     defaultFavorites: ['lame_affutee', 'orbe_gardien', 'souverain_sang', 'tempete_acier'],
     fallbackHealRatio: 0.3,
     fallbackCoins: 25,

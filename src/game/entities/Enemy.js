@@ -24,6 +24,7 @@ export function initEnemy(e, type, x, y, scale, elite = false) {
 export function updateEnemy(e, g, dt) {
   if (e.boss) return updateBoss(e, g, dt);
   if (!stepStatus(e, g, dt)) return;
+  if (g.time < e.stunUntil) { e.state = e.state === 'dash' ? 'move' : e.state; clampToArena(e, g); return; } // étourdi
   const p = g.player, def = e.def;
   const dx = p.x - e.x, dy = p.y - e.y;
   const dist = Math.hypot(dx, dy) || 1e-6;

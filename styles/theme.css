@@ -122,3 +122,54 @@ canvas#game { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 
 @media (max-width: 520px) { .card.big { width: 100%; min-height: 0; flex-direction: row; flex-wrap: wrap; justify-content: center; } .cards { width: 100%; max-width: 420px; } }
 @media (max-height: 520px) { .title { font-size: 34px; } .btn.big { min-height: 50px; } }
+
+/* ---- raretés et animations des cartes ---- */
+@property --ang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.cards .card.big { animation: cardIn .5s cubic-bezier(.2, 1.4, .4, 1) both; animation-delay: calc(var(--i, 0) * 110ms); }
+@keyframes cardIn { from { opacity: 0; transform: perspective(700px) rotateY(85deg) translateY(40px) scale(.8); } to { opacity: 1; transform: none; } }
+.card { overflow: hidden; }
+.card.rar-epique { box-shadow: 0 0 14px rgba(180, 92, 255, .35); }
+.card.rar-legendaire { box-shadow: 0 0 18px rgba(255, 201, 74, .45); }
+.card.rar-legendaire::after, .card.rar-mythique::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .38) 50%, transparent 65%);
+  transform: translateX(-130%); animation: shine 2.4s ease-in-out infinite;
+}
+@keyframes shine { 55%, 100% { transform: translateX(130%); } }
+.card.rar-mythique {
+  border-color: transparent;
+  background: linear-gradient(#141428, #1d1030) padding-box, conic-gradient(from var(--ang), #ff5ad1, #ffe066, #5fd8ff, #8a6bd6, #ff5ad1) border-box;
+}
+.cards .card.big.rar-mythique {
+  animation: cardIn .5s cubic-bezier(.2, 1.4, .4, 1) both, mythSpin 2.6s linear infinite, mythGlow 1.4s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 110ms), 0s, 0s;
+}
+.card-grid .card.rar-mythique { animation: mythSpin 2.6s linear infinite; }
+@keyframes mythSpin { to { --ang: 360deg; } }
+@keyframes mythGlow { 0%, 100% { box-shadow: 0 0 14px rgba(255, 90, 209, .45); } 50% { box-shadow: 0 0 30px rgba(255, 90, 209, .85), 0 0 60px rgba(95, 216, 255, .4); } }
+.card.rar-mythique .rar, .lu-special.mythique {
+  background: linear-gradient(90deg, #ff5ad1, #ffe066, #5fd8ff, #ff5ad1); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 900; animation: rainbow 1.6s linear infinite;
+}
+.card.rar-mythique .icon { animation: iconFloat 1.6s ease-in-out infinite; filter: drop-shadow(0 0 8px #ff5ad1); }
+@keyframes rainbow { to { background-position: 200% 0; } }
+@keyframes iconFloat { 50% { transform: translateY(-5px) scale(1.12) rotate(-6deg); } }
+.card.rar-maudite { background: radial-gradient(circle at 50% 25%, #45102a, #12060c 72%); border-color: #ff3b5c; }
+.cards .card.big.rar-maudite { animation: cardIn .5s cubic-bezier(.2, 1.4, .4, 1) both, cursePulse 1.3s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 110ms), 0s; }
+@keyframes cursePulse { 50% { box-shadow: 0 0 24px rgba(255, 59, 92, .75), inset 0 0 34px rgba(140, 0, 50, .65); } }
+.card.rar-maudite .name { color: #ffd0d8; animation: glitch 2.2s steps(1) infinite; }
+.card.rar-maudite .icon { filter: drop-shadow(0 0 8px #ff3b5c); animation: shiver .18s linear infinite; }
+.card.rar-maudite .desc { color: #f0b8c4; }
+@keyframes glitch { 0%, 90%, 100% { transform: none; text-shadow: none; } 92% { transform: translate(2px, -1px); text-shadow: -2px 0 #ff3b5c, 2px 0 #5fd8ff; } 95% { transform: translate(-2px, 1px); text-shadow: 2px 0 #ff3b5c, -2px 0 #5fd8ff; } }
+@keyframes shiver { 25% { transform: translate(.5px, -.5px); } 75% { transform: translate(-.5px, .5px); } }
+.card .sparks { position: absolute; inset: 0; pointer-events: none; }
+.card .sparks i { position: absolute; bottom: -6px; left: var(--x); font-style: normal; font-size: 11px; color: #ffe066; opacity: 0; animation: floatUp 2.2s linear infinite; animation-delay: var(--d); }
+.card.rar-maudite .sparks i { color: #ff3b5c; font-size: 14px; }
+@keyframes floatUp { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-220px) rotate(200deg); opacity: 0; } }
+.lu-special { margin: 2px 0 0; font: 900 14px sans-serif; letter-spacing: 3px; }
+.lu-special.maudite { color: #ff3b5c; text-shadow: 0 0 10px #ff3b5c; animation: pulse 1s infinite; }
+#hud .perk.r-mythique { border-color: #ff5ad1; animation: perkMyth 1.5s linear infinite; }
+@keyframes perkMyth { to { filter: hue-rotate(360deg); } }
+#hud .perk.r-maudite { background: rgba(70, 10, 30, .85); box-shadow: 0 0 6px #ff3b5c; }
+@media (prefers-reduced-motion: reduce) { .card, .card *, .card::after, #hud .perk { animation: none !important; } }
+.card:focus { outline: none; } .card:focus-visible { outline: 2px dashed rgba(255, 255, 255, .55); outline-offset: 4px; }

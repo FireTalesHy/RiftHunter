@@ -6,7 +6,7 @@ export function createEnemy() {
     x: 0, y: 0, r: 8, hp: 1, maxHp: 1, speed: 1, contact: 0, xp: 1, dmgMult: 1,
     state: 'move', t: 0, cd: 0, ccd: 0, face: 1, flash: 0, atk: 0, kx: 0, ky: 0,
     slowUntil: 0, slowAmt: 0, bleedUntil: 0, bleedDps: 0, bleedAcc: 0, orbHit: 0,
-    burnUntil: 0, burnDps: 0, burnAcc: 0, tag: '', exploded: false,
+    burnUntil: 0, burnDps: 0, burnAcc: 0, tag: '', exploded: false, dagHit: 0, stunUntil: 0,
     aim: 0, teleId: 0, teleDur: 0, attack: '', lastAttack: '', lock: 0, dashHit: false,
   };
 }

@@ -143,5 +143,104 @@ export const FX_MANIFEST = {
     "px": 52.05,
     "py": 46.65,
     "src": "explosions/plasma-explosion"
+  },
+  "spin": {
+    "file": "spin.png",
+    "w": 84,
+    "h": 46,
+    "n": 17,
+    "fps": 20,
+    "loop": false,
+    "px": 37.27,
+    "py": 28.93,
+    "src": "melee/spin-slash"
+  },
+  "claw": {
+    "file": "claw.png",
+    "w": 23,
+    "h": 19,
+    "n": 19,
+    "fps": 20,
+    "loop": false,
+    "px": 1.88,
+    "py": 9.1,
+    "src": "melee/claw-swipe"
+  },
+  "hammer": {
+    "file": "hammer.png",
+    "w": 67,
+    "h": 41,
+    "n": 37,
+    "fps": 18,
+    "loop": false,
+    "px": 33.4,
+    "py": 26.76,
+    "src": "melee/hammer-smash"
+  },
+  "reap": {
+    "file": "reap.png",
+    "w": 96,
+    "h": 49,
+    "n": 39,
+    "fps": 18,
+    "loop": false,
+    "px": 44.76,
+    "py": 28.49,
+    "src": "melee/scythe-reap"
+  },
+  "flurry": {
+    "file": "flurry.png",
+    "w": 40,
+    "h": 32,
+    "n": 20,
+    "fps": 20,
+    "loop": false,
+    "px": 3.34,
+    "py": 16.94,
+    "src": "melee/dagger-flurry"
+  },
+  "thrust": {
+    "file": "thrust.png",
+    "w": 67,
+    "h": 31,
+    "n": 16,
+    "fps": 20,
+    "loop": false,
+    "px": 5.2,
+    "py": 15.5,
+    "src": "melee/thrust"
+  },
+  "dagger_hit": {
+    "file": "dagger_hit.png",
+    "w": 26,
+    "h": 20,
+    "n": 16,
+    "fps": 20,
+    "loop": false,
+    "px": 13.98,
+    "py": 11.24,
+    "src": "melee/sword-slash"
+  },
+  "mythic": {
+    "file": "mythic.png",
+    "w": 57,
+    "h": 46,
+    "n": 33,
+    "fps": 18,
+    "loop": false,
+    "px": 28.05,
+    "py": 26.66,
+    "src": "arcane/mana-burst"
+  },
+  "cursed": {
+    "file": "cursed.png",
+    "w": 53,
+    "h": 41,
+    "n": 64,
+    "fps": 15,
+    "loop": false,
+    "px": 25.71,
+    "py": 19.86,
+    "src": "shadow/hex-sigil"
   }
 };

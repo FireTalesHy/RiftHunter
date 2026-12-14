@@ -33,6 +33,11 @@ export const SFX_BUILDERS = {
   click: (ctx) => render(ctx, 0.05, (t, p) => (Math.sin(TAU * 600 * t) > 0 ? 1 : -1) * (1 - p) * 0.15),
   wave: (ctx) => { const nz = makeNoise(3); return render(ctx, 0.25, (t, p) => nz() * Math.sin(TAU * 600 * t) * (1 - p) ** 2 * 0.45); },
   boss: (ctx) => { const nz = makeNoise(4); return render(ctx, 1.0, (t, p) => ((2 * ((t * 55) % 1) - 1) * 0.4 + nz() * 0.1) * Math.min(1, t * 8) * (1 - p) * (0.6 + 0.4 * Math.sin(TAU * 12 * t))); },
+  whoosh: (ctx) => { const nz = makeNoise(5); let lp = 0; return render(ctx, 0.35, (t, p) => { lp += (nz() - lp) * (0.05 + 0.4 * Math.sin(Math.PI * p)); return lp * Math.sin(Math.PI * p) * 1.1; }); },
+  slam: (ctx) => { const nz = makeNoise(6); return render(ctx, 0.5, (t) => (Math.sin(TAU * (90 - 60 * t) * t) * 0.9 + nz() * 0.35) * Math.exp(-t * 8)); },
+  reap: (ctx) => { const nz = makeNoise(7); return render(ctx, 0.7, (t, p) => (Math.sin(TAU * (220 - 160 * p) * t) * 0.4 + nz() * 0.3 * Math.sin(Math.PI * p)) * (1 - p)); },
+  mythic: (ctx) => render(ctx, 0.9, notes([784, 988, 1175, 1568, 1976], 0.08)),
+  curse: (ctx) => render(ctx, 0.9, (t, p) => (Math.sin(TAU * 110 * t) * Math.sin(TAU * 116.5 * t) + 0.4 * Math.sin(TAU * 55 * t)) * Math.min(1, t * 6) * (1 - p) * 0.6),
   death: (ctx) => { let ph = 0; return render(ctx, 1.2, (t, p) => { ph += (TAU * (40 + 180 * (1 - p))) / ctx.sampleRate; return Math.sin(ph) * (1 - p) * 0.5; }); },
 };
 
@@ -41,7 +46,7 @@ function buildAmbient(ctx) {
   return render(ctx, 8, (t) => (Math.sin(TAU * 55 * t) * 0.5 + Math.sin(TAU * 82.5 * t) * 0.3 + Math.sin(TAU * 41.25 * t) * 0.3) * (0.6 + 0.4 * Math.sin(TAU * 0.25 * t)) * 0.09);
 }
 
-const MIN_GAP = { hit: 0.05, gem: 0.05, coin: 0.04, slash: 0.05, hurt: 0.1 };
+const MIN_GAP = { whoosh: 0.1, hit: 0.05, gem: 0.05, coin: 0.04, slash: 0.05, hurt: 0.1 };
 
 export class AudioSystem {
   constructor(save) {
@@ -103,7 +108,7 @@ export class AudioSystem {
 
   /** Branche les événements du jeu sur les sons. */
   attach(game) {
-    const map = { shoot: 'slash', hit: 'hit', hurt: 'hurt', gem: 'gem', coin: 'coin', heal: 'heal', levelup: 'levelup', pick: 'pick', boss: 'boss', death: 'death', wave: 'wave' };
+    const map = { shoot: 'slash', hit: 'hit', hurt: 'hurt', gem: 'gem', coin: 'coin', heal: 'heal', levelup: 'levelup', pick: 'pick', boss: 'boss', death: 'death', wave: 'wave', spin: 'whoosh', hammer: 'slam', reap: 'reap', nova: 'mythic', claw: 'slash', thrust: 'slash', flurry: 'whoosh', mythicCard: 'mythic', cursedCard: 'curse' };
     for (const [ev, snd] of Object.entries(map)) game.on(ev, () => this.play(snd, snd === 'gem' ? 0.7 : 1));
   }
 }

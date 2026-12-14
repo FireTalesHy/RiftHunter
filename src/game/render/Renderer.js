@@ -71,6 +71,7 @@ export class Renderer {
       if (e === g.player) this.drawPlayer(g, t); else this.drawEnemy(e, g, t);
     }
 
+    this.drawDaggers(g);
     for (const ec of g.echoes) this.drawEcho(ec, g);
     for (const s of g.slashes.items) this.drawSlash(s);
     for (const o of g.orbs) this.drawOrb(o, t);
@@ -82,6 +83,10 @@ export class Renderer {
     this.drawParticles(g);
     this.drawTexts(g);
     if (!reduced) this.drawFog(t);
+    if (g.flashFx) {
+      const k = 1 - g.flashFx.t / g.flashFx.dur;
+      ctx.globalAlpha = Math.max(0, 0.22 * k); ctx.fillStyle = g.flashFx.color; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1;
+    }
   }
 
   sx(x) { return Math.round((x - this.cx) * this.unit + this.w / 2); }
@@ -323,6 +328,11 @@ export class Renderer {
     ctx.save();
     ctx.translate(this.sx(s.x), this.sy(s.y));
     ctx.rotate(s.angle);
+    if (s.kind === 'dagger') {
+      ctx.restore();
+      this.dagger(s.x, s.y, s.angle + (performance.now() / 1000) * 22, 1, true);
+      return;
+    }
     if (s.kind === 'arrow') {
       const u = (v) => v * unit;
       const special = s.fire ? 'fire_arrow' : s.volt ? 'volt_arrow' : s.homing > 0 ? 'homing_arrow' : null;
@@ -360,11 +370,11 @@ export class Renderer {
     const m = FX_MANIFEST[f.name];
     if (!m) return;
     const i = Math.floor(f.t * m.fps);
-    this.drawFxFrame(f.name, m.loop ? i % m.n : Math.min(m.n - 1, i), f.x, f.y, f.angle, f.scale);
+    this.drawFxFrame(f.name, m.loop ? i % m.n : Math.min(m.n - 1, i), f.x, f.y, f.angle, f.scale, f.scaleY);
   }
 
   /** Dessine l'image i d'une bande pixelfx, ancrée sur son point d'origine, à l'échelle du pixel art. */
-  drawFxFrame(name, i, x, y, angle = 0, scale = 1) {
+  drawFxFrame(name, i, x, y, angle = 0, scale = 1, scaleY = 1) {
     const img = this.fxImgs[name], m = FX_MANIFEST[name];
     if (!img || !m) return;
     const k = ART_UNIT * this.unit * scale;
@@ -372,9 +382,40 @@ export class Renderer {
     const { ctx } = this;
     ctx.save();
     ctx.translate(this.sx(x), this.sy(y));
+    if (scaleY !== 1) ctx.scale(1, scaleY);
     if (angle) ctx.rotate(angle);
     ctx.drawImage(img, i * m.w, 0, m.w, m.h, Math.round(-m.px * k), Math.round(-m.py * k), Math.round(m.w * k), Math.round(m.h * k));
     ctx.restore();
+  }
+
+  /** Dague en pixel art, pointe vers +x. */
+  dagger(x, y, ang, alpha = 1, glow = false) {
+    const { ctx, unit } = this, u = (v) => Math.round(v * unit);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(this.sx(x), this.sy(y));
+    ctx.rotate(ang);
+    if (glow) { ctx.fillStyle = 'rgba(155,220,255,0.35)'; ctx.fillRect(u(-7), u(-4), u(22), u(8)); }
+    ctx.fillStyle = '#0a0a12'; ctx.fillRect(u(-7), u(-2.5), u(21), u(5));
+    ctx.fillStyle = '#d0d8e6';
+    ctx.beginPath(); ctx.moveTo(u(-1), u(-1.6)); ctx.lineTo(u(13), 0); ctx.lineTo(u(-1), u(1.6)); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(u(0), u(-1), u(9), Math.max(1, u(0.8)));
+    ctx.fillStyle = '#ffd84a'; ctx.fillRect(u(-2.5), u(-4), u(2), u(8)); // garde
+    ctx.fillStyle = '#6e5a4a'; ctx.fillRect(u(-7), u(-1.2), u(4.5), u(2.4)); // poignée
+    ctx.restore();
+  }
+
+  drawDaggers(g) {
+    const ms = g.meleeSys;
+    if (!ms.daggers.length) return;
+    const p = g.player, R = 46;
+    for (const d of ms.daggers) {
+      for (let k = 3; k >= 1; k--) { // traînée
+        const a = d.a - k * 0.16;
+        this.dagger(p.x + Math.cos(a) * R, p.y + Math.sin(a) * R, a + Math.PI / 2, 0.12 * (4 - k), false);
+      }
+      this.dagger(d.x, d.y, d.a + Math.PI / 2, 1, true);
+    }
   }
 
   drawObstacles(g, t) {

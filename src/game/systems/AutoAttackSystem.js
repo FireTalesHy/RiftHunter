@@ -62,6 +62,7 @@ export class AutoAttackSystem {
     const p = g.player, s = g.stats;
     this.strikes++;
     g.fireVolley(p.x, p.y, angle, 1);
+    g.meleeSys.onShot(g, angle);
     if (s.waveEvery > 0 && this.strikes % s.waveEvery === 0) g.fireWave(angle, s.waveDmg);
     if (s.echoEvery > 0 && this.strikes % s.echoEvery === 0) g.addEcho(p.x, p.y, angle);
     if (s.burstChance > 0 && g.rng() < s.burstChance) g.queued.push({ t: 0.12, angle });

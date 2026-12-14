@@ -79,3 +79,14 @@ test('statistiques : cumul des rangs et plafonds', () => {
   assert.equal(computeStats({ fleche_perforante: 3 }, {}).pierce, 3);
   assert.ok(s.critChance <= 0.75);
 });
+
+test('raretés spéciales : mythique et maudite apparaissent, rarement, et en récompense de boss', () => {
+  const rng = createRng(21);
+  const seen = {};
+  for (let i = 0; i < 4000; i++) for (const c of drawChoices(ctx({ level: 10, favorites: [] }), rng)) seen[c.rarity] = (seen[c.rarity] || 0) + 1;
+  assert.ok(seen.mythique > 0 && seen.maudite > 0, JSON.stringify(seen));
+  assert.ok(seen.mythique < seen.legendaire && seen.mythique < seen.commune / 5);
+  let bossMyth = 0;
+  for (let i = 0; i < 2000; i++) for (const c of drawChoices(ctx({ level: 10 }), rng, { minRarity: 'rare' })) if (c.rarity === 'mythique') bossMyth++;
+  assert.ok(bossMyth > 0);
+});

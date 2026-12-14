@@ -108,6 +108,8 @@ export function updatePlayerShots(g, dt) {
           const r = arrowHit(g, s, e);
           if (!r) return false;
           if (r === 'rico') break; // nouvelle trajectoire : on reprend à l'image suivante
+        } else if (s.kind === 'dagger') {
+          g.damageEnemy(e, s.damage, { angle: s.angle, knock: 0.5, effects: true, source: 'melee', color: '#ffe066' });
         } else {
           g.damageEnemy(e, s.damage, { angle: s.angle, knock: 0.6, effects: true, source: 'wave' });
         }

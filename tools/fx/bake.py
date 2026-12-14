@@ -35,10 +35,21 @@ SPECS = {
     'poof': ('spawn/poof', {'palette': GREEN}, 15, 46),
     'boss_in': ('shadow/dark-explosion', {}, 15, 190),
     'boss_out': ('explosions/plasma-explosion', {}, 18, 220),
+    # corps à corps : (effet, options, i/s, largeur, ancrage) ; 'center' = centre de l'effet,
+    # 'front' = x d'origine (le combattant) et y au centre de l'effet, pour pouvoir le tourner vers la cible
+    'spin': ('melee/spin-slash', {}, 20, 190, 'center'),
+    'claw': ('melee/claw-swipe', {'palette': ARCANE}, 20, 80, 'front'),
+    'hammer': ('melee/hammer-smash', {}, 18, 170, 'center'),
+    'reap': ('melee/scythe-reap', {}, 18, 270, 'front'),
+    'flurry': ('melee/dagger-flurry', {}, 20, 110, 'front'),
+    'thrust': ('melee/thrust', {'palette': GOLD}, 20, 170, 'front'),
+    'dagger_hit': ('melee/sword-slash', {}, 20, 54, 'center'),
+    'mythic': ('arcane/mana-burst', {'palette': GOLD}, 18, 130, 'center'),
+    'cursed': ('shadow/hex-sigil', {}, 15, 110, 'center'),
 }
 
 
-def bake(name, fx, opts, fps, width):
+def bake(name, fx, opts, fps, width, anchor='origin'):
     args = ['node', 'tools/render.mjs', fx, '--sheet', '--fps', str(fps), '--out', f'/tmp/pfx-bake/{name}']
     if opts:
         args += ['--opts', json.dumps(opts)]
@@ -64,6 +75,15 @@ def bake(name, fx, opts, fps, width):
         strip.paste(f.crop(box).resize((tw, th), Image.LANCZOS), (i * tw, 0))
     strip.save(os.path.join(OUT, f'{name}.png'))
     ox, oy = px['pivot']
+    if anchor != 'origin':  # centre de masse lumineuse de toutes les images
+        cx = cy = w8 = 0
+        for f in frames:
+            a = f.getchannel('A').resize((fw // 4, fh // 4))
+            for j, v in enumerate(a.tobytes()):
+                if v > 40: cx += (j % (fw // 4)) * 4 * v; cy += (j // (fw // 4)) * 4 * v; w8 += v
+        if w8:
+            if anchor == 'center': ox = cx / w8
+            oy = cy / w8
     return {'file': f'{name}.png', 'w': tw, 'h': th, 'n': len(frames), 'fps': px['fps'], 'loop': px['loop'],
             'px': round((ox - box[0]) * k, 2), 'py': round((oy - box[1]) * k, 2), 'src': fx}
 

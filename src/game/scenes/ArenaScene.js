@@ -12,6 +12,7 @@ import { createHazard, initHazard, updateHazard } from '../entities/Hazard.js';
 import { createEnemyShot, createPlayerShot, updateEnemyShots, updatePlayerShots } from '../entities/Projectile.js';
 import { createDrop, spawnDrop, updateDrops } from '../entities/ExperienceOrb.js';
 import { ObstacleField } from '../systems/Obstacles.js';
+import { MeleeSystem } from '../systems/MeleeSystem.js';
 import { FX_MANIFEST } from '../render/fxManifest.js';
 
 const DEG = Math.PI / 180;
@@ -41,6 +42,7 @@ export class ArenaScene {
     this.slashes = new Pool(() => ({ x: 0, y: 0, angle: 0, range: 0, half: 0, t: 0, dur: 0.18, color: '#fff' }), B.caps.slashes);
     this.attack = new AutoAttackSystem();
     this.obstacles = new ObstacleField();
+    this.meleeSys = new MeleeSystem();
     this.reset();
   }
 
@@ -64,6 +66,8 @@ export class ArenaScene {
     this.fx = []; // effets pixelfx en cours { name, x, y, t, life, angle, scale }
     this.bolts = []; // arcs électriques
     this.rings = []; // ondes (soins, explosions)
+    this.hitStop = 0; // gel d'impact (coups lourds)
+    this.flashFx = null; // éclair plein écran { color, t, dur }
     this.pending = [];
     this.choices = null; this.choiceMeta = null;
     this.ended = false; this.result = null; this.lastHit = null;
@@ -72,6 +76,7 @@ export class ArenaScene {
     this.moveMag = 0;
     this.skillCd = 0; this.skillQueued = false;
     this.attack.reset();
+    this.meleeSys.reset();
     this.obstacles.reset();
     this.spawner = new EnemySpawner(this);
     this.cam = { x: 0, y: 0, shake: 0 };
@@ -158,7 +163,20 @@ export class ArenaScene {
     const m = FX_MANIFEST[name];
     if (!m || (this.reduced && !o.essential)) return;
     if (this.fx.length >= 70) this.fx.shift();
-    this.fx.push({ name, x, y, t: 0, life: m.n / m.fps, angle: o.angle || 0, scale: o.scale || 1 });
+    this.fx.push({ name, x, y, t: 0, life: m.n / m.fps, angle: o.angle || 0, scale: o.scale || 1, scaleY: o.scaleY || 1 });
+  }
+
+  shake(v) { if (!this.reduced) this.cam.shake = Math.max(this.cam.shake, v); }
+  screenFlash(color, dur) { if (!this.reduced) this.flashFx = { color, t: 0, dur }; }
+
+  /** Dague projetée (Nova de lames) : perce, tourne sur elle-même. */
+  fireDagger(x, y, angle, dmgMult) {
+    const s = this.pProj.get();
+    if (!s) return;
+    s.x = x; s.y = y; s.vx = Math.cos(angle) * 420; s.vy = Math.sin(angle) * 420;
+    s.r = 7; s.left = 300; s.angle = angle; s.hit.length = 0;
+    s.kind = 'dagger'; s.pierce = 99;
+    s.damage = B.player.damage * this.stats.damageMult * this.stats.meleeMult * dmgMult;
   }
 
   addBolt(points) { if (this.bolts.length < 30) this.bolts.push({ pts: points, t: 0, seed: Math.floor(this.rng() * 1000) }); }
@@ -229,7 +247,7 @@ export class ArenaScene {
     e.hp -= amount;
     e.flash = 0.1;
     if (!opts.dot) {
-      this.text(e.x, e.y - e.r, String(Math.max(1, Math.round(amount))), opts.crit ? '#ffd84a' : '#ffffff', !!opts.crit);
+      this.text(e.x, e.y - e.r, String(Math.max(1, Math.round(amount))), opts.crit ? '#ffd84a' : opts.color || '#ffffff', !!opts.crit || amount >= 60);
       this.burst(e.x, e.y, opts.crit ? '#ffd84a' : '#ffffff', opts.crit ? 6 : 3, 90);
     }
     if (opts.knock) {
@@ -358,6 +376,8 @@ export class ArenaScene {
     );
     this.state = 'levelup';
     this.emit('levelup', { choices: this.choices, meta });
+    if (this.choices.some((c) => c.rarity === 'mythique')) this.emit('mythicCard', {});
+    else if (this.choices.some((c) => c.rarity === 'maudite')) this.emit('cursedCard', {});
   }
 
   recomputeStats() {
@@ -382,6 +402,8 @@ export class ArenaScene {
       this.ranks[id] = (this.ranks[id] || 0) + 1;
       this.recomputeStats();
       if (card.healOnPick) this.heal(card.healOnPick, true);
+      if (card.rarity === 'mythique') { this.addFx('mythic', this.player.x, this.player.y + 6, { essential: true }); this.screenFlash('#ffe066', 0.4); this.shake(6); }
+      if (card.rarity === 'maudite') { this.addFx('cursed', this.player.x, this.player.y, { essential: true }); this.screenFlash('#ff3b5c', 0.4); }
     }
     this.choices = null;
     this.choiceMeta = null;
@@ -432,6 +454,8 @@ export class ArenaScene {
   // ---- simulation -------------------------------------------------------
   update(dt) {
     if (this.state !== 'running') return;
+    if (this.flashFx) { this.flashFx.t += dt; if (this.flashFx.t >= this.flashFx.dur) this.flashFx = null; }
+    if (this.hitStop > 0) { this.hitStop -= dt; return; } // gel d'impact
     this.time += dt;
     const p = this.player, P = B.player;
 
@@ -455,6 +479,7 @@ export class ArenaScene {
 
     this.attack.update(this, dt, mag);
     this.updateSkill(dt);
+    this.meleeSys.update(this, dt);
     this.updateOrbs();
     this.updateEchoes(dt);
     this.spawner.update(dt);

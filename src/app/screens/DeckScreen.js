@@ -17,7 +17,7 @@ export function DeckScreen(app) {
       const fav = save.favorites.includes(c.id);
       const r = RARITIES[c.rarity];
       return h('button', {
-        class: `card ${fav ? 'fav' : ''} ${unlocked ? '' : 'locked'}`, style: `--rar:${r.color}`, 'data-card': c.id,
+        class: `card rar-${c.rarity} ${fav ? 'fav' : ''} ${unlocked ? '' : 'locked'}`, style: `--rar:${r.color}`, 'data-card': c.id,
         'aria-pressed': String(fav), disabled: !unlocked,
         onclick: () => toggle(c),
       },

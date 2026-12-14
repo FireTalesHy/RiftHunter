@@ -34,7 +34,7 @@ export function Hud(root, app) {
     set('perks', sig, () => {
       perks.replaceChildren(...Object.keys(g.ranks).filter((id) => g.ranks[id] > 0 && CARD_BY_ID[id]).map((id) => {
         const c = CARD_BY_ID[id], r = g.ranks[id], max = r >= c.maxRank;
-        const chip = h('div', { class: `perk${max ? ' max' : ''}`, title: `${c.name} — rang ${r}/${c.maxRank}` }, h('span', { class: 'pi', text: c.icon }), h('span', { class: 'pr', text: max ? 'MAX' : String(r) }));
+        const chip = h('div', { class: `perk r-${c.rarity}${max ? ' max' : ''}`, title: `${c.name} — rang ${r}/${c.maxRank}` }, h('span', { class: 'pi', text: c.icon }), h('span', { class: 'pr', text: max ? 'MAX' : String(r) }));
         chip.style.setProperty('--rar', RARITIES[c.rarity].color);
         return chip;
       }));

@@ -470,3 +470,89 @@ test('relancer une partie remet tout à zéro sans recharger', () => {
   assert.equal(g.player.hp, B.player.hp);
   assert.deepEqual(g.ranks, {});
 });
+
+// ---- corps à corps et raretés spéciales ----
+const quiet = (g) => { g.attack.update = () => {}; };
+const dummy = (g, type, x, y, hp = 900) => { const e = spawn(g, type, x, y); e.speed = 0; e.hp = e.maxHp = hp; return e; };
+
+test('Dagues tournoyantes : blessent au contact en tournant', () => {
+  const g = make(); quiet(g);
+  g.ranks.dagues_tournoyantes = 2; g.recomputeStats();
+  assert.equal(g.stats.daggers, 3);
+  const e = dummy(g, 'brute', 46, 0);
+  run(g, 1.5);
+  assert.ok(e.hp < e.maxHp);
+  assert.equal(g.meleeSys.daggers.length, 3);
+});
+
+test('Griffes d\'ombre : lacèrent l\'ennemi trop proche, pas celui au loin', () => {
+  const g = make(); quiet(g);
+  g.ranks.griffes_ombre = 1; g.recomputeStats();
+  const near = dummy(g, 'brute', 40, 0), far = dummy(g, 'brute', 200, 0);
+  run(g, 0.2);
+  assert.ok(near.hp < near.maxHp); assert.equal(far.hp, far.maxHp);
+});
+
+test('Tourbillon d\'acier : frappe tout autour et repousse', () => {
+  const g = make(); quiet(g);
+  g.ranks.tourbillon = 1; g.recomputeStats();
+  const es = [[60, 0], [-60, 0], [0, 60], [0, -60]].map(([x, y]) => dummy(g, 'charognard', x, y));
+  g.meleeSys.t.spin = 0;
+  run(g, 0.1);
+  assert.equal(es.filter((e) => e.hp < e.maxHp).length, 4);
+  assert.ok(es[0].kx > 0 && es[1].kx < 0, 'repoussés vers l\'extérieur');
+});
+
+test('Marteau sismique : zone, étourdissement et gel d\'impact', () => {
+  const g = make(); quiet(g);
+  g.ranks.marteau_sismique = 1; g.recomputeStats();
+  const a = dummy(g, 'charognard', 120, 0), b = dummy(g, 'charognard', 150, 20);
+  g.meleeSys.t.hammer = 0;
+  g.update(STEP);
+  assert.ok(a.hp < a.maxHp && b.hp < b.maxHp);
+  assert.ok(a.stunUntil > g.time);
+  assert.ok(g.hitStop > 0);
+  const t = g.time; g.update(STEP); assert.equal(g.time, t, 'gel d\'impact : le temps s\'arrête un instant');
+});
+
+test('Faux du néant (mythique) : fauche le groupe et exécute les blessés', () => {
+  const g = make(); quiet(g);
+  g.ranks.faux_neant = 1; g.recomputeStats();
+  const group = [[100, 0], [110, 25], [90, -25]].map(([x, y]) => dummy(g, 'brute', x, y, 5000));
+  const weak = dummy(g, 'brute', 80, 10, 1000); weak.hp = 150;
+  const behind = dummy(g, 'brute', -100, 0, 5000);
+  g.meleeSys.t.reap = 0;
+  g.update(STEP);
+  assert.ok(group.every((e) => e.hp < e.maxHp));
+  assert.ok(weak.dead, 'exécuté');
+  assert.equal(behind.hp, behind.maxHp, 'derrière : épargné');
+});
+
+test('Nova de lames (mythique) : une couronne de dagues perçantes', () => {
+  const g = make(); quiet(g);
+  g.ranks.nova_lames = 1; g.recomputeStats();
+  dummy(g, 'brute', 200, 0);
+  g.meleeSys.t.nova = 0;
+  g.update(STEP);
+  assert.equal(g.pProj.items.filter((s) => s.kind === 'dagger').length, 18);
+});
+
+test('Estoc fulgurant : chaque 3e tir transperce toute la ligne', () => {
+  const g = make();
+  g.ranks.estoc = 1; g.recomputeStats();
+  const line = [50, 80, 110].map((x) => dummy(g, 'brute', x, 0));
+  for (let i = 0; i < 3; i++) g.meleeSys.onShot(g, 0);
+  assert.ok(line.every((e) => e.hp < e.maxHp));
+});
+
+test('Cartes maudites : un gros bonus contre un vrai prix', () => {
+  const g = make();
+  g.ranks.lame_maudite = 2; g.recomputeStats();
+  assert.equal(g.player.maxHp, B.player.hp - 24);
+  assert.ok(Math.abs(g.stats.meleeMult - 2.2) < 1e-9);
+  const g2 = make();
+  g2.ranks.pacte_sang = 1; g2.recomputeStats();
+  assert.ok(g2.stats.damageMult > 1.29 && g2.stats.dmgReduce < 0);
+  g2.hurtPlayer(10, 'x');
+  assert.equal(g2.player.hp, B.player.hp - 11, 'dégâts reçus augmentés');
+});
