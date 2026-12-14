@@ -57,7 +57,7 @@ export class EnemySpawner {
       } else pt = this.edgePoint(base + (g.rng() - 0.5) * 0.5, g.rng() * 40);
       this.spawnOne(type, pt.x, pt.y, false);
     }
-    g.emit('wave', { pattern });
+    g.emit('spawnWave', { pattern });
   }
 
   update(dt) {

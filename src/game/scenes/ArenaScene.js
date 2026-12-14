@@ -75,6 +75,9 @@ export class ArenaScene {
     this.emit('start', {});
   }
 
+  /** Retour au repos (menu) : efface la scène de la partie précédente. */
+  toReady() { this.reset(); this.state = 'ready'; }
+
   pause() { if (this.state === 'running') { this.state = 'paused'; this.emit('pause', {}); } }
   resume() { if (this.state === 'paused') { this.state = 'running'; this.emit('resume', {}); } }
 

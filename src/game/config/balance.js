@@ -1,7 +1,7 @@
 // Tous les réglages d'équilibrage du prototype. Valeurs de départ, pas un équilibrage final.
 export const BALANCE = {
   fixedStep: 1 / 60,
-  view: { minSide: 420 }, // unités monde visibles sur le petit côté de l'écran
+  view: { minSide: 360 }, // unités monde visibles sur le petit côté de l'écran
   arena: { size: 1800 }, // carré centré sur (0,0)
 
   player: {
@@ -23,7 +23,7 @@ export const BALANCE = {
     skill: { cooldown: 6, damageMult: 1.6, speed: 380, range: 260, radius: 13 }, // Onde tranchante (active)
   },
 
-  xp: { base: 6, perLevel: 5, quad: 0.35 },
+  xp: { base: 4, perLevel: 3, quad: 0.3 },
 
   loot: {
     coinChance: 0.12,
