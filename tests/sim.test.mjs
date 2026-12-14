@@ -33,7 +33,7 @@ test('le héros attaque seulement après immobilisation (150-250 ms) et jamais e
   const ex = g.player.x, ey = g.player.y;
   run(g, 0.1);
   assert.equal(e.hp, e.maxHp, "pas avant le délai d'immobilité");
-  run(g, 0.4);
+  run(g, 0.6);
   assert.ok(e.hp < e.maxHp, 'attaque après immobilisation');
   assert.equal(g.player.x, ex); assert.equal(g.player.y, ey, 'ne se déplace jamais tout seul');
 });
@@ -43,7 +43,7 @@ test('reprendre le déplacement annule immédiatement l\'attaque', () => {
   const e = spawn(g, 'brute', 50, 0);
   e.speed = 0;
   g.setMove(0, 0);
-  run(g, 0.24); // frappe amorcée mais pas encore résolue (délai 0,2 s + préparation 0,08 s)
+  run(g, 0.25); // tir amorcé mais pas encore lâché (délai 0,2 s + bandage 0,1 s)
   assert.ok(g.attack.swing, 'frappe en préparation');
   g.setMove(1, 0);
   run(g, 0.5);
@@ -65,24 +65,72 @@ test('une frappe n\'inflige ses dégâts qu\'une fois et respecte la cadence', (
   const e = spawn(g, 'brute', 40, 0);
   e.speed = 0; e.cd = 99; e.hp = e.maxHp = 1000;
   g.setMove(0, 0);
-  run(g, 0.45); // 1 seule frappe attendue (idle 0.2 + windup 0.08 puis recharge 0.75)
+  run(g, 0.5); // 1 seul tir attendu (idle 0.2 + bandage 0.1 puis recharge 0.6)
   assert.equal(g.attack.strikes, 1);
   assert.equal(Math.round(e.maxHp - e.hp), B.player.damage);
   run(g, 0.8);
   assert.equal(g.attack.strikes, 2);
 });
 
-test('Tempête d\'acier : plusieurs ennemis par frappe ; sans elle, un seul', () => {
+const hitCount = (g, es) => es.filter((e) => e.hp < e.maxHp).length;
+const row = (g, n, gap = 40) => Array.from({ length: n }, (_, i) => { const e = spawn(g, 'brute', 60 + i * gap, 0); e.speed = 0; e.hp = e.maxHp = 500; return e; });
+
+test('flèche simple : un seul ennemi touché ; Flèches perforantes : traverse les suivants', () => {
   const mk = (rank) => {
     const g = make();
-    if (rank) { g.ranks.tempete_acier = rank; g.recomputeStats(); }
-    const es = [0, 1, 2].map((i) => { const e = spawn(g, 'brute', 45, (i - 1) * 14); e.speed = 0; e.hp = e.maxHp = 500; return e; });
+    if (rank) { g.ranks.fleche_perforante = rank; g.recomputeStats(); }
+    const es = row(g, 4);
     g.setMove(0, 0);
-    run(g, 0.4);
-    return es.filter((e) => e.hp < e.maxHp).length;
+    run(g, 0.7);
+    return hitCount(g, es);
   };
   assert.equal(mk(0), 1);
-  assert.ok(mk(1) >= 2);
+  assert.equal(mk(1), 2);
+  assert.equal(mk(3), 4);
+});
+
+test('Multiflèche : plusieurs flèches par tir, en éventail', () => {
+  const g = make();
+  g.ranks.tempete_acier = 2; g.recomputeStats();
+  assert.equal(g.stats.arrows, 3);
+  const e = spawn(g, 'brute', 60, 0); e.speed = 0; e.hp = e.maxHp = 900;
+  g.setMove(0, 0);
+  run(g, 0.7);
+  const dealt = e.maxHp - e.hp;
+  assert.ok(dealt >= 2 * B.player.damage - 1, `au moins deux flèches touchent de près (${dealt})`);
+});
+
+test('Tir multidirectionnel : flèches vers l\'arrière et les côtés', () => {
+  const count = (rank) => {
+    const g = make();
+    if (rank) { g.ranks.tous_azimuts = rank; g.recomputeStats(); }
+    g.fireVolley(0, 0, 0, 1);
+    return g.pProj.items.length;
+  };
+  assert.equal(count(0), 1);
+  assert.equal(count(1), 2);
+  assert.equal(count(2), 4);
+  assert.equal(count(3), 8);
+  const g = make(); g.ranks.tous_azimuts = 1; g.recomputeStats(); g.fireVolley(0, 0, 0, 1);
+  assert.ok(g.pProj.items.some((s) => s.vx < 0), 'une flèche part vers l\'arrière');
+});
+
+test('Tir rapide augmente la cadence ; Rafale peut doubler la salve', () => {
+  const shots = (setup) => {
+    const g = make(); setup(g);
+    const e = spawn(g, 'brute', 60, 0); e.speed = 0; e.hp = e.maxHp = 1e9;
+    g.setMove(0, 0);
+    run(g, 3);
+    return g.attack.strikes;
+  };
+  const base = shots(() => {});
+  const fast = shots((g) => { g.ranks.frappe_vive = 4; g.recomputeStats(); });
+  assert.ok(fast > base * 1.4, `${base} -> ${fast}`);
+  const g = make(); g.ranks.rafale = 3; g.recomputeStats(); g.stats.burstChance = 1;
+  g.attack.strike(g, 0);
+  assert.equal(g.queued.length, 1);
+  run(g, 0.2);
+  assert.equal(g.queued.length, 0);
 });
 
 test('les ennemis poursuivent, touchent et peuvent être éliminés, laissant de l\'expérience', () => {
@@ -102,7 +150,7 @@ test('invulnérabilité après un coup et message de cause de défaite', () => {
   const g = make();
   assert.ok(g.hurtPlayer(10, 'Test'));
   assert.equal(g.hurtPlayer(10, 'Test'), false);
-  assert.equal(g.player.hp, 90);
+  assert.equal(g.player.hp, B.player.hp - 10);
   assert.equal(g.lastHit, 'Test');
 });
 
@@ -144,7 +192,7 @@ test('Cœur robuste augmente les PV max et soigne', () => {
   const heart = { id: 'coeur_robuste' };
   g.choices = [{ id: 'coeur_robuste', healOnPick: 15, stats: () => ({}) }];
   g.chooseCard('coeur_robuste');
-  assert.equal(g.player.maxHp, 120);
+  assert.equal(g.player.maxHp, B.player.hp + 20);
   assert.ok(g.player.hp >= 50 + 20 + 15 - 1);
 });
 
@@ -239,6 +287,6 @@ test('relancer une partie remet tout à zéro sans recharger', () => {
   g.start();
   assert.equal(g.state, 'running');
   assert.equal(g.level, 1); assert.equal(g.kills, 0); assert.equal(g.time, 0);
-  assert.equal(g.player.hp, 100);
+  assert.equal(g.player.hp, B.player.hp);
   assert.deepEqual(g.ranks, {});
 });

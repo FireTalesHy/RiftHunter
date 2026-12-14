@@ -3,7 +3,7 @@ import { CARD_BY_ID } from '../data/cards.js';
 import { Pool } from '../systems/pool.js';
 import { TAU, clamp } from '../systems/mathutil.js';
 import { computeStats, drawChoices } from '../systems/SkillSystem.js';
-import { AutoAttackSystem, collectTargets } from '../systems/AutoAttackSystem.js';
+import { AutoAttackSystem } from '../systems/AutoAttackSystem.js';
 import { EnemySpawner } from '../systems/EnemySpawner.js';
 import { createPlayer } from '../entities/Player.js';
 import { createEnemy, initEnemy, updateEnemy } from '../entities/Enemy.js';
@@ -57,6 +57,7 @@ export class ArenaScene {
     for (const p of [this.enemies, this.eProj, this.pProj, this.hazards, this.drops, this.particles, this.texts, this.slashes]) p.clear();
     this.orbs = [];
     this.echoes = [];
+    this.queued = []; // salves différées (Rafale)
     this.pending = [];
     this.choices = null; this.choiceMeta = null;
     this.ended = false; this.result = null; this.lastHit = null;
@@ -107,8 +108,33 @@ export class ArenaScene {
     const p = this.player;
     s.x = p.x; s.y = p.y; s.vx = Math.cos(angle) * speed; s.vy = Math.sin(angle) * speed;
     s.r = r; s.left = range; s.angle = angle; s.hit.length = 0;
+    s.kind = 'wave'; s.pierce = 99;
     s.damage = B.player.damage * this.stats.damageMult * dmgMult;
     this.emit('wave', {});
+  }
+
+  fireArrow(x, y, angle, dmgMult) {
+    const s = this.pProj.get();
+    if (!s) return;
+    const A = B.player.arrow, st = this.stats;
+    s.x = x + Math.cos(angle) * 8; s.y = y - 2 + Math.sin(angle) * 8;
+    s.vx = Math.cos(angle) * A.speed; s.vy = Math.sin(angle) * A.speed;
+    s.r = A.radius; s.left = B.player.range * st.rangeMult + 70; s.angle = angle; s.hit.length = 0;
+    s.kind = 'arrow'; s.pierce = st.pierce;
+    s.damage = B.player.damage * st.damageMult * dmgMult;
+  }
+
+  /** Une salve complète : éventail de flèches vers `angle`, plus les flèches des directions bonus. */
+  fireVolley(x, y, angle, dmgMult) {
+    const st = this.stats, A = B.player.arrow;
+    const n = st.arrows, spread = (A.spreadDeg * Math.PI) / 180;
+    for (let i = 0; i < n; i++) this.fireArrow(x, y, angle + (i - (n - 1) / 2) * spread, dmgMult);
+    const extra = st.dirsExtra;
+    if (extra > 0) {
+      const slots = extra >= 7 ? 8 : extra >= 3 ? 4 : 2; // 2 = avant/arrière, 4 = croix, 8 = étoile
+      for (let k = 1; k < slots; k++) this.fireArrow(x, y, angle + (k * TAU) / slots, dmgMult * A.extraDirMult);
+    }
+    this.emit('shoot', {});
   }
 
   addSlash(x, y, angle, range, half, color) {
@@ -142,7 +168,7 @@ export class ArenaScene {
     for (const e of targets) {
       const crit = s.critChance > 0 && this.rng() < s.critChance;
       const dmg = B.player.damage * s.damageMult * mult * (crit ? B.player.critMult : 1);
-      this.damageEnemy(e, dmg, { crit, angle: Math.atan2(e.y - this.player.y, e.x - this.player.x) || angle, knock: knock ? 1 : 0.5, effects: true, source: 'sword' });
+      this.damageEnemy(e, dmg, { crit, angle: Math.atan2(e.y - this.player.y, e.x - this.player.x) || angle, knock: knock ? 1 : 0.5, effects: true, source: 'arrow' });
     }
   }
 
@@ -417,18 +443,19 @@ export class ArenaScene {
   }
 
   updateEchoes(dt) {
-    if (!this.echoes.length) return;
-    const s = this.stats;
-    const range = B.player.range * s.rangeMult;
-    const half = Math.max(s.arcHalfDeg, 45) * DEG;
+    for (let i = this.queued.length - 1; i >= 0; i--) {
+      const q = this.queued[i];
+      q.t -= dt;
+      if (q.t > 0) continue;
+      this.queued.splice(i, 1);
+      this.fireVolley(this.player.x, this.player.y, q.angle, 1);
+    }
     for (let i = this.echoes.length - 1; i >= 0; i--) {
       const ec = this.echoes[i];
       ec.t -= dt;
       if (ec.t > 0) continue;
       this.echoes.splice(i, 1);
-      const targets = collectTargets(this, ec.x, ec.y, ec.angle, range, half, s.maxTargets);
-      this.addSlash(ec.x, ec.y, ec.angle, range, half, '#b48cff');
-      this.hitTargets(targets, ec.angle, 0.7, false);
+      this.fireVolley(ec.x, ec.y, ec.angle, 0.7);
     }
   }
 

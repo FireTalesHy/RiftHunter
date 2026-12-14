@@ -162,34 +162,36 @@ export class Renderer {
     const bob = p.moving ? Math.round(Math.abs(Math.sin(t * 14)) * -2 * unit) : 0;
     const blink = p.invuln > 0 && p.flash <= 0 && Math.floor(t * 18) % 2 === 0;
     const flip = Math.cos(p.facing) < 0;
-    // lame au repos
-    this.drawBlade(g, t);
+    this.drawBow(g, t);
     this.sprite(this.sprites.player, p.x, p.y - 2, {
       flip, dy: bob, alpha: blink ? 0.45 : 1, variant: p.flash > 0 ? 'white' : null,
     });
     ctx.globalAlpha = 1;
   }
 
-  drawBlade(g, t) {
+  drawBow(g, t) {
     const p = g.player, { ctx, unit } = this;
     const sw = g.attack.swing;
-    let ang = p.facing;
-    let len = 15;
-    if (sw) {
-      const prog = Math.min(1, sw.t / B.player.swingDuration);
-      ang = sw.angle - 1.1 + prog * 2.2;
-      len = 26;
-    }
-    const x = this.sx(p.x), y = this.sy(p.y - 2);
+    const ang = sw ? sw.angle : p.facing;
+    const draw = sw && !sw.done ? Math.min(1, sw.t / B.player.windup) : 0; // 0 = repos, 1 = corde tendue
+    const R = 11, tipX = 4 + R * Math.cos(1.1), tipY = R * Math.sin(1.1);
+    const pull = tipX - 9 * draw;
     ctx.save();
-    ctx.translate(x, y);
+    ctx.translate(this.sx(p.x), this.sy(p.y - 2));
     ctx.rotate(ang);
-    ctx.fillStyle = '#0a0a12';
-    ctx.fillRect(Math.round(5 * unit), Math.round(-2.5 * unit), Math.round(len * unit), Math.round(5 * unit));
-    ctx.fillStyle = sw ? '#e8f6ff' : '#b8c8dc';
-    ctx.fillRect(Math.round(6 * unit), Math.round(-1.5 * unit), Math.round((len - 2) * unit), Math.round(3 * unit));
-    ctx.fillStyle = '#5fd8ff';
-    ctx.fillRect(Math.round(9 * unit), Math.round(-0.5 * unit), Math.round(4 * unit), Math.round(1.2 * unit));
+    const u = (v) => v * unit;
+    const bowPath = () => { ctx.beginPath(); ctx.arc(u(4), 0, u(R), -1.1, 1.1); };
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#0a0a12'; ctx.lineWidth = Math.max(3, u(5)); bowPath(); ctx.stroke();
+    ctx.strokeStyle = '#a8703a'; ctx.lineWidth = Math.max(2, u(2.6)); bowPath(); ctx.stroke();
+    ctx.strokeStyle = '#e8f6ff'; ctx.lineWidth = Math.max(1, u(1));
+    ctx.beginPath(); ctx.moveTo(u(tipX), -u(tipY)); ctx.lineTo(u(pull), 0); ctx.lineTo(u(tipX), u(tipY)); ctx.stroke();
+    if (draw > 0) { // flèche encochée
+      ctx.strokeStyle = '#0a0a12'; ctx.lineWidth = Math.max(3, u(3.5));
+      ctx.beginPath(); ctx.moveTo(u(pull), 0); ctx.lineTo(u(pull + 17), 0); ctx.stroke();
+      ctx.strokeStyle = '#f0e2c0'; ctx.lineWidth = Math.max(1, u(1.6));
+      ctx.beginPath(); ctx.moveTo(u(pull), 0); ctx.lineTo(u(pull + 17), 0); ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -305,15 +307,30 @@ export class Renderer {
 
   drawWave(s) {
     const { ctx, unit } = this;
-    const ang = s.angle;
     ctx.save();
     ctx.translate(this.sx(s.x), this.sy(s.y));
-    ctx.rotate(ang);
-    ctx.strokeStyle = 'rgba(95,216,255,0.95)';
-    ctx.lineWidth = Math.max(2, 4 * unit);
-    ctx.beginPath(); ctx.arc(-s.r * unit * 0.6, 0, s.r * unit * 1.4, -0.9, 0.9); ctx.stroke();
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1, 1.5 * unit);
-    ctx.beginPath(); ctx.arc(-s.r * unit * 0.6, 0, s.r * unit * 1.4, -0.7, 0.7); ctx.stroke();
+    ctx.rotate(s.angle);
+    if (s.kind === 'arrow') {
+      const u = (v) => v * unit;
+      const piercing = s.pierce > 0;
+      ctx.lineCap = 'butt';
+      ctx.strokeStyle = '#0a0a12'; ctx.lineWidth = Math.max(3, u(3.6));
+      ctx.beginPath(); ctx.moveTo(-u(11), 0); ctx.lineTo(u(6), 0); ctx.stroke();
+      ctx.strokeStyle = piercing ? '#ffe9a8' : '#f0e2c0'; ctx.lineWidth = Math.max(1, u(1.6));
+      ctx.beginPath(); ctx.moveTo(-u(10), 0); ctx.lineTo(u(5), 0); ctx.stroke();
+      ctx.fillStyle = '#0a0a12'; // pointe
+      ctx.beginPath(); ctx.moveTo(u(9.5), 0); ctx.lineTo(u(3), -u(3.6)); ctx.lineTo(u(3), u(3.6)); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = piercing ? '#ff9a4a' : '#cfe3f5';
+      ctx.beginPath(); ctx.moveTo(u(8), 0); ctx.lineTo(u(4), -u(2.2)); ctx.lineTo(u(4), u(2.2)); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#c0485a'; // empennage
+      ctx.fillRect(-u(11), -u(2), u(3), u(1.2)); ctx.fillRect(-u(11), u(0.8), u(3), u(1.2));
+    } else {
+      ctx.strokeStyle = 'rgba(95,216,255,0.95)';
+      ctx.lineWidth = Math.max(2, 4 * unit);
+      ctx.beginPath(); ctx.arc(-s.r * unit * 0.6, 0, s.r * unit * 1.4, -0.9, 0.9); ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1, 1.5 * unit);
+      ctx.beginPath(); ctx.arc(-s.r * unit * 0.6, 0, s.r * unit * 1.4, -0.7, 0.7); ctx.stroke();
+    }
     ctx.restore();
   }
 

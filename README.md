@@ -3,7 +3,7 @@
 **▶ Jouer en ligne : https://firetaleshy.github.io/RiftHunter/**
 
 Roguelite d'action dark fantasy en vue du dessus, jouable sur mobile et ordinateur (navigateur, installable en PWA).
-Le Veilleur se déplace pour esquiver ; **dès qu'il s'immobilise, il frappe seul** l'ennemi le plus proche. Chaque niveau offre le choix entre trois cartes.
+Le Veilleur se déplace pour esquiver ; **dès qu'il s'immobilise, il tire seul à l'arc** sur l'ennemi le plus proche. Chaque niveau offre le choix entre trois cartes.
 
 ## Jouer
 - En ligne : [https://firetaleshy.github.io/RiftHunter/](https://firetaleshy.github.io/RiftHunter/) (GitHub Pages, branche `main`, racine). Également listé sur [GameBank](https://firetaleshy.github.io/WBwyzanfiret/rifthunter.html).

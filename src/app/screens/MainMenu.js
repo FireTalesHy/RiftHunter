@@ -12,7 +12,7 @@ export function MainMenu(app) {
   return h('div', { class: 'screen menu' },
     h('div', { class: 'title-block' },
       h('h1', { class: 'title', text: 'RIFT HUNTER' }),
-      h('p', { class: 'subtitle', text: 'Survis au Rift. Lame au poing, immobile pour frapper.' })),
+      h('p', { class: 'subtitle', text: 'Survis au Rift. Arc en main, immobile pour tirer.' })),
     h('div', { class: 'stats-row' },
       h('div', { class: 'stat' }, h('span', { class: 'k', text: 'Meilleur temps' }), h('span', { class: 'v', text: save.bestTime ? fmtTime(save.bestTime) : '—' })),
       h('div', { class: 'stat' }, h('span', { class: 'k', text: 'Meilleur niveau' }), h('span', { class: 'v', text: save.totalRuns ? save.bestLevel : '—' })),

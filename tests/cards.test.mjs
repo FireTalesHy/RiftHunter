@@ -74,7 +74,8 @@ test('statistiques : cumul des rangs et plafonds', () => {
   const s = computeStats({ lame_affutee: 2, peau_de_fer: 5, frappe_critique: 4, tempete_acier: 1 }, { puissance: 3 });
   assert.ok(Math.abs(s.damageMult - (1 + 0.3 + 0.09)) < 1e-9);
   assert.ok(Math.abs(s.dmgReduce - 0.4) < 1e-9);
-  assert.equal(s.maxTargets, 3);
-  assert.equal(computeStats({}, {}).maxTargets, 1);
+  assert.equal(s.arrows, 2);
+  assert.equal(computeStats({}, {}).arrows, 1);
+  assert.equal(computeStats({ fleche_perforante: 3 }, {}).pierce, 3);
   assert.ok(s.critChance <= 0.75);
 });

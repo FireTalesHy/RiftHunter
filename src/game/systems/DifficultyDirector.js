@@ -12,8 +12,8 @@ export function enemyScale(t) {
   const m = t / 60;
   const late = Math.max(0, m - 12);
   return {
-    hp: 1 + 0.05 * m + 0.1 * late,
-    dmg: 1 + 0.03 * m + 0.06 * late,
+    hp: 1 + 0.04 * m + 0.08 * late,
+    dmg: 1 + 0.02 * m + 0.04 * late,
     speed: Math.min(1.4, 1 + 0.006 * m + 0.02 * late),
   };
 }

@@ -1,33 +1,16 @@
 import { BALANCE as B } from '../config/balance.js';
 import { angleDiff } from './mathutil.js';
 
-const DEG = Math.PI / 180;
-
-/** Ennemis touchés par une frappe : le plus proche d'abord, dans l'arc, jusqu'à `max` cibles. */
-export function collectTargets(g, x, y, angle, range, halfRad, max, primary = null) {
-  const list = [];
-  for (const e of g.enemies.items) {
-    if (e.dead) continue;
-    const dx = e.x - x, dy = e.y - y;
-    const d = Math.hypot(dx, dy);
-    if (d - e.r > range) continue;
-    if (e !== primary && Math.abs(angleDiff(Math.atan2(dy, dx), angle)) > halfRad + Math.asin(Math.min(1, e.r / Math.max(d, e.r)))) continue;
-    list.push({ e, d });
-  }
-  list.sort((a, b) => (a.e === primary ? -1 : b.e === primary ? 1 : a.d - b.d));
-  return list.slice(0, max).map((o) => o.e);
-}
-
 export class AutoAttackSystem {
   constructor() { this.reset(); }
   reset() {
     this.idle = 0;
     this.cooldown = 0;
-    this.swing = null; // { t, angle, done }
+    this.swing = null; // { t, angle, done } : tir en préparation (arc bandé)
     this.strikes = 0;
   }
 
-  /** Cible la plus proche dans la portée de mêlée ; à égalité, la plus proche de l'orientation actuelle. */
+  /** Cible la plus proche dans la portée de l'arc ; à égalité, la plus proche de l'orientation actuelle. */
   findTarget(g) {
     const p = g.player;
     const range = B.player.range * g.stats.rangeMult;
@@ -47,7 +30,7 @@ export class AutoAttackSystem {
   update(g, dt, moveMag) {
     const P = B.player;
     this.cooldown = Math.max(0, this.cooldown - dt);
-    if (moveMag > P.moveThreshold) { // le déplacement annule immédiatement toute attaque en cours
+    if (moveMag > P.moveThreshold) { // le déplacement annule immédiatement tout tir en préparation
       this.idle = 0;
       this.swing = null;
       return;
@@ -74,17 +57,13 @@ export class AutoAttackSystem {
     }
   }
 
-  /** Résout une frappe : dégâts appliqués une seule fois par cible. */
+  /** Lâche la salve : flèches en éventail, directions bonus, trait d'énergie, écho, rafale. */
   strike(g, angle) {
     const p = g.player, s = g.stats;
-    const range = B.player.range * s.rangeMult;
-    const halfRad = (s.maxTargets > 1 ? s.arcHalfDeg : B.player.baseArcHalfDeg) * DEG;
     this.strikes++;
-    const primary = this.findTarget(g);
-    const targets = collectTargets(g, p.x, p.y, angle, range, halfRad, s.maxTargets, primary);
-    g.addSlash(p.x, p.y, angle, range, halfRad, '#bfe9ff');
-    g.hitTargets(targets, angle, 1, true);
+    g.fireVolley(p.x, p.y, angle, 1);
     if (s.waveEvery > 0 && this.strikes % s.waveEvery === 0) g.fireWave(angle, s.waveDmg);
     if (s.echoEvery > 0 && this.strikes % s.echoEvery === 0) g.addEcho(p.x, p.y, angle);
+    if (s.burstChance > 0 && g.rng() < s.burstChance) g.queued.push({ t: 0.12, angle });
   }
 }

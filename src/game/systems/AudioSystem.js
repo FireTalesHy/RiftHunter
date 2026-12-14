@@ -103,7 +103,7 @@ export class AudioSystem {
 
   /** Branche les événements du jeu sur les sons. */
   attach(game) {
-    const map = { swing: 'slash', hit: 'hit', hurt: 'hurt', gem: 'gem', coin: 'coin', heal: 'heal', levelup: 'levelup', pick: 'pick', boss: 'boss', death: 'death', wave: 'wave' };
+    const map = { shoot: 'slash', hit: 'hit', hurt: 'hurt', gem: 'gem', coin: 'coin', heal: 'heal', levelup: 'levelup', pick: 'pick', boss: 'boss', death: 'death', wave: 'wave' };
     for (const [ev, snd] of Object.entries(map)) game.on(ev, () => this.play(snd, snd === 'gem' ? 0.7 : 1));
   }
 }

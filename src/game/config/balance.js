@@ -5,25 +5,25 @@ export const BALANCE = {
   arena: { size: 1800 }, // carré centré sur (0,0)
 
   player: {
-    hp: 100,
+    hp: 130,
     damage: 18,
-    attackInterval: 0.75,
-    range: 62, // portée de mêlée (px)
+    attackInterval: 0.6,
+    range: 230, // portée de tir de l'arc (px)
     speed: 220,
     radius: 9,
     idleDelay: 0.2, // immobilité requise avant la première frappe (150-250 ms)
     moveThreshold: 0.08, // seuil d'entrée de déplacement
-    windup: 0.08,
+    windup: 0.1, // temps de bandage de l'arc avant le tir
     swingDuration: 0.22,
-    invuln: 0.7,
+    invuln: 0.9,
     pickupRadius: 46,
     knockback: 130,
-    baseArcHalfDeg: 32,
+    arrow: { speed: 560, radius: 5, pierce: 0, spreadDeg: 11, extraDirMult: 0.7 }, // pierce = ennemis traversés en plus du premier
     critMult: 2,
     skill: { cooldown: 6, damageMult: 1.6, speed: 380, range: 260, radius: 13 }, // Onde tranchante (active)
   },
 
-  xp: { base: 4, perLevel: 3, quad: 0.3 },
+  xp: { base: 4, perLevel: 2.5, quad: 0.22 },
 
   loot: {
     coinChance: 0.12,
@@ -44,9 +44,9 @@ export const BALANCE = {
   },
 
   director: {
-    baseInterval: 1.5,
-    intervalDecayPerMin: 0.1,
-    minInterval: 0.45,
+    baseInterval: 1.9,
+    intervalDecayPerMin: 0.09,
+    minInterval: 0.65,
     groupEveryMin: 6,
     firstBossAt: 270, // 4 min 30
     bossInterval: 270,
@@ -58,7 +58,7 @@ export const BALANCE = {
     enemies: 70,
     enemiesReduced: 40,
     enemyProjectiles: 120,
-    playerProjectiles: 40,
+    playerProjectiles: 200,
     particles: 260,
     particlesReduced: 50,
     texts: 40,
