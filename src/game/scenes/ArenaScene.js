@@ -1,0 +1,467 @@
+import { BALANCE as B, xpForLevel } from '../config/balance.js';
+import { CARD_BY_ID } from '../data/cards.js';
+import { Pool } from '../systems/pool.js';
+import { TAU, clamp } from '../systems/mathutil.js';
+import { computeStats, drawChoices } from '../systems/SkillSystem.js';
+import { AutoAttackSystem, collectTargets } from '../systems/AutoAttackSystem.js';
+import { EnemySpawner } from '../systems/EnemySpawner.js';
+import { createPlayer } from '../entities/Player.js';
+import { createEnemy, initEnemy, updateEnemy } from '../entities/Enemy.js';
+import { initBoss } from '../entities/Boss.js';
+import { createHazard, initHazard, updateHazard } from '../entities/Hazard.js';
+import { createEnemyShot, createPlayerShot, updateEnemyShots, updatePlayerShots } from '../entities/Projectile.js';
+import { createDrop, spawnDrop, updateDrops } from '../entities/ExperienceOrb.js';
+
+const DEG = Math.PI / 180;
+const ORB_RADIUS = 54;
+
+/**
+ * Simulation du combat. Aucune dépendance au DOM : le rendu, l'audio et l'interface s'abonnent aux événements.
+ * États : ready, running, levelup, paused, dead, ended.
+ */
+export class ArenaScene {
+  constructor({ rng = Math.random, save, persist = () => {} } = {}) {
+    this.rng = rng;
+    this.save = save;
+    this.persist = persist;
+    this.listeners = {};
+    this.state = 'ready';
+    this.arenaHalf = B.arena.size / 2;
+    this.viewW = 420; this.viewH = 740; this.viewRadius = 380;
+
+    this.enemies = new Pool(createEnemy, B.caps.enemies + 12);
+    this.eProj = new Pool(createEnemyShot, B.caps.enemyProjectiles);
+    this.pProj = new Pool(createPlayerShot, B.caps.playerProjectiles);
+    this.hazards = new Pool(createHazard, B.caps.hazards);
+    this.drops = new Pool(createDrop, B.caps.drops);
+    this.particles = new Pool(() => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, color: '#fff', size: 2 }), B.caps.particles);
+    this.texts = new Pool(() => ({ x: 0, y: 0, text: '', life: 0, color: '#fff', big: false }), B.caps.texts);
+    this.slashes = new Pool(() => ({ x: 0, y: 0, angle: 0, range: 0, half: 0, t: 0, dur: 0.18, color: '#fff' }), B.caps.slashes);
+    this.attack = new AutoAttackSystem();
+    this.reset();
+  }
+
+  // ---- événements -------------------------------------------------------
+  on(name, fn) { (this.listeners[name] ||= []).push(fn); }
+  emit(name, data) { const l = this.listeners[name]; if (l) for (const fn of l) fn(data); }
+
+  get reduced() { return !!this.save.options.reducedFx; }
+
+  // ---- cycle de vie -----------------------------------------------------
+  reset() {
+    this.time = 0; this.level = 1; this.xp = 0; this.xpNeed = xpForLevel(1);
+    this.kills = 0; this.bossKills = 0; this.coins = 0; this.coinsBanked = 0;
+    this.ranks = {};
+    this.stats = computeStats(this.ranks, this.save.upgrades);
+    this.player = createPlayer(this.stats);
+    for (const p of [this.enemies, this.eProj, this.pProj, this.hazards, this.drops, this.particles, this.texts, this.slashes]) p.clear();
+    this.orbs = [];
+    this.echoes = [];
+    this.pending = [];
+    this.choices = null; this.choiceMeta = null;
+    this.ended = false; this.result = null; this.lastHit = null;
+    this.boss = null;
+    this.input = { x: 0, y: 0 };
+    this.moveMag = 0;
+    this.skillCd = 0; this.skillQueued = false;
+    this.attack.reset();
+    this.spawner = new EnemySpawner(this);
+    this.cam = { x: 0, y: 0, shake: 0 };
+  }
+
+  start() {
+    this.reset();
+    this.state = 'running';
+    this.emit('start', {});
+  }
+
+  pause() { if (this.state === 'running') { this.state = 'paused'; this.emit('pause', {}); } }
+  resume() { if (this.state === 'paused') { this.state = 'running'; this.emit('resume', {}); } }
+
+  setMove(x, y) { this.input.x = x; this.input.y = y; }
+  useSkill() { if (this.state === 'running') this.skillQueued = true; }
+
+  // ---- usines utilisées par les entités / systèmes ----------------------
+  initEnemy(e, type, x, y, scale, elite) { initEnemy(e, type, x, y, scale, elite); }
+  initBoss(e, x, y, scale, index) { initBoss(e, x, y, scale, index); }
+
+  addHazard(o) {
+    const h = this.hazards.get();
+    if (h) initHazard(h, o);
+    return h;
+  }
+
+  fireEnemyShot(x, y, angle, speed, damage, r, life, source) {
+    const s = this.eProj.get();
+    if (!s) return;
+    s.x = x; s.y = y; s.vx = Math.cos(angle) * speed; s.vy = Math.sin(angle) * speed;
+    s.damage = damage; s.r = r; s.life = life; s.source = source; s.color = '#ffb347';
+  }
+
+  fireWave(angle, dmgMult, speed = 360, range = 220, r = 12) {
+    const s = this.pProj.get();
+    if (!s) return;
+    const p = this.player;
+    s.x = p.x; s.y = p.y; s.vx = Math.cos(angle) * speed; s.vy = Math.sin(angle) * speed;
+    s.r = r; s.left = range; s.angle = angle; s.hit.length = 0;
+    s.damage = B.player.damage * this.stats.damageMult * dmgMult;
+    this.emit('wave', {});
+  }
+
+  addSlash(x, y, angle, range, half, color) {
+    const s = this.slashes.get();
+    if (!s) return;
+    s.x = x; s.y = y; s.angle = angle; s.range = range; s.half = half; s.t = 0; s.color = color;
+  }
+
+  addEcho(x, y, angle) { this.echoes.push({ t: 0.3, x, y, angle }); }
+
+  burst(x, y, color, n, speed = 80) {
+    const count = this.reduced ? Math.ceil(n * 0.3) : n;
+    for (let i = 0; i < count; i++) {
+      const q = this.particles.get();
+      if (!q) return;
+      const a = this.rng() * TAU, v = speed * (0.4 + this.rng() * 0.8);
+      q.x = x; q.y = y; q.vx = Math.cos(a) * v; q.vy = Math.sin(a) * v;
+      q.max = q.life = 0.25 + this.rng() * 0.3; q.color = color; q.size = 1 + Math.floor(this.rng() * 2);
+    }
+  }
+
+  text(x, y, str, color = '#fff', big = false) {
+    const t = this.texts.get();
+    if (!t) return;
+    t.x = x + (this.rng() - 0.5) * 8; t.y = y - 10; t.text = str; t.color = color; t.big = big; t.life = 0.7;
+  }
+
+  // ---- dégâts, soins ----------------------------------------------------
+  hitTargets(targets, angle, mult, knock) {
+    const s = this.stats;
+    for (const e of targets) {
+      const crit = s.critChance > 0 && this.rng() < s.critChance;
+      const dmg = B.player.damage * s.damageMult * mult * (crit ? B.player.critMult : 1);
+      this.damageEnemy(e, dmg, { crit, angle: Math.atan2(e.y - this.player.y, e.x - this.player.x) || angle, knock: knock ? 1 : 0.5, effects: true, source: 'sword' });
+    }
+  }
+
+  damageEnemy(e, amount, opts = {}) {
+    if (e.dead) return;
+    const s = this.stats;
+    e.hp -= amount;
+    e.flash = 0.1;
+    if (!opts.dot) {
+      this.text(e.x, e.y - e.r, String(Math.max(1, Math.round(amount))), opts.crit ? '#ffd84a' : '#ffffff', !!opts.crit);
+      this.burst(e.x, e.y, opts.crit ? '#ffd84a' : '#ffffff', opts.crit ? 6 : 3, 90);
+    }
+    if (opts.knock) {
+      const k = (B.player.knockback * opts.knock * (e.boss ? 0.08 : 1)) / (e.elite ? 1.6 : 1);
+      e.kx += Math.cos(opts.angle || 0) * k;
+      e.ky += Math.sin(opts.angle || 0) * k;
+    }
+    if (opts.effects) {
+      if (s.slowChance > 0 && this.rng() < s.slowChance) {
+        e.slowUntil = this.time + 2;
+        e.slowAmt = e.boss ? Math.min(s.slowAmt, 0.3) : s.slowAmt;
+      }
+      if (s.bleedDps > 0) {
+        e.bleedUntil = this.time + 3;
+        e.bleedDps = B.player.damage * s.damageMult * s.bleedDps;
+      }
+    }
+    if (!opts.dot) this.emit('hit', { crit: !!opts.crit });
+    if (e.hp <= 0) this.killEnemy(e);
+  }
+
+  killEnemy(e) {
+    e.dead = true;
+    this.kills++;
+    spawnDrop(this, 'xp', e.x, e.y, e.xp);
+    const L = B.loot;
+    if (e.boss) {
+      this.boss = null;
+      this.bossKills++;
+      this.bossReward(e);
+    } else if (e.elite) {
+      for (let i = 0; i < L.eliteCoins; i++) spawnDrop(this, 'coin', e.x, e.y, 1);
+    } else if (this.rng() < L.coinChance) {
+      spawnDrop(this, 'coin', e.x, e.y, 1);
+    }
+    if (!e.boss && this.rng() < L.heartChance) spawnDrop(this, 'heart', e.x, e.y, L.heartHeal);
+    this.healFromKill();
+    this.burst(e.x, e.y, e.boss ? '#ffb347' : '#8a6bd6', e.boss ? 30 : 8, e.boss ? 160 : 100);
+    this.emit('kill', { boss: e.boss });
+  }
+
+  healFromKill() {
+    const s = this.stats, p = this.player;
+    if (s.killHeal <= 0) return;
+    if (this.time - p.healWindow >= 1) { p.healWindow = this.time; p.healInWindow = 0; }
+    const amt = Math.min(s.killHeal, s.healCap - p.healInWindow);
+    if (amt > 0) { p.healInWindow += amt; this.heal(amt, false); }
+  }
+
+  bossReward(e) {
+    const p = this.player;
+    this.heal(p.maxHp * B.boss.healRatio, true);
+    for (let i = 0; i < B.boss.coins; i++) spawnDrop(this, 'coin', e.x, e.y, 1);
+    this.pending.push({ minRarity: B.boss.minRarity, boss: true });
+    this.emit('bossDown', {});
+    // Récompense reçue : on met à l'abri les pièces déjà ramassées (jamais deux fois).
+    this.bank();
+    this.persist(this.save);
+  }
+
+  heal(amount, show = true) {
+    const p = this.player;
+    const before = p.hp;
+    p.hp = Math.min(p.maxHp, p.hp + amount);
+    if (show && p.hp - before >= 1) this.text(p.x, p.y - 12, `+${Math.round(p.hp - before)}`, '#6fe08a', false);
+  }
+
+  hurtPlayer(amount, source) {
+    const p = this.player;
+    if (this.state !== 'running' || this.ended || p.invuln > 0) return false;
+    const dmg = Math.max(1, Math.round(amount * (1 - this.stats.dmgReduce)));
+    p.hp -= dmg;
+    p.invuln = B.player.invuln;
+    p.flash = 0.15;
+    this.lastHit = source;
+    this.cam.shake = this.reduced ? 0 : Math.max(this.cam.shake, 6);
+    this.text(p.x, p.y - 14, `-${dmg}`, '#ff5a5a', true);
+    this.burst(p.x, p.y, '#ff5a5a', 8, 110);
+    this.emit('hurt', { dmg, source });
+    if (p.hp <= 0) { p.hp = 0; this.endRun('death'); }
+    return true;
+  }
+
+  addXp(v) {
+    this.xp += v * this.stats.xpMult;
+    while (this.xp >= this.xpNeed) {
+      this.xp -= this.xpNeed;
+      this.level++;
+      this.xpNeed = xpForLevel(this.level);
+      this.pending.push({ minRarity: 'commune', boss: false });
+    }
+  }
+
+  addCoin(v) { this.coins += v * this.stats.coinMult; }
+
+  // ---- cartes -----------------------------------------------------------
+  flushChoices() {
+    if (this.state !== 'running' || !this.pending.length) return;
+    const meta = this.pending.shift();
+    this.choiceMeta = meta;
+    this.choices = drawChoices(
+      { ranks: this.ranks, level: this.level, save: this.save, favorites: this.save.favorites },
+      this.rng,
+      { minRarity: meta.minRarity },
+    );
+    this.state = 'levelup';
+    this.emit('levelup', { choices: this.choices, meta });
+  }
+
+  recomputeStats() {
+    const next = computeStats(this.ranks, this.save.upgrades);
+    const p = this.player;
+    const diff = next.maxHp - p.maxHp;
+    p.maxHp = next.maxHp;
+    if (diff > 0) p.hp += diff;
+    p.hp = Math.min(p.hp, p.maxHp);
+    this.stats = next;
+  }
+
+  /** Applique la carte choisie. Un seul choix possible par proposition. */
+  chooseCard(id) {
+    if (this.state !== 'levelup' || !this.choices) return false;
+    const card = this.choices.find((c) => c.id === id);
+    if (!card) return false;
+    if (card.instant) {
+      if (card.instant.healRatio) this.heal(this.player.maxHp * card.instant.healRatio, true);
+      if (card.instant.coins) this.addCoin(card.instant.coins);
+    } else {
+      this.ranks[id] = (this.ranks[id] || 0) + 1;
+      this.recomputeStats();
+      if (card.healOnPick) this.heal(card.healOnPick, true);
+    }
+    this.choices = null;
+    this.choiceMeta = null;
+    this.state = 'running';
+    this.emit('pick', { id });
+    return true;
+  }
+
+  // ---- fin de partie ----------------------------------------------------
+  /** Crédite les pièces ramassées pas encore mises à l'abri. Idempotent. */
+  bank(extra = 0) {
+    const credit = Math.floor(this.coins + extra) - this.coinsBanked;
+    if (credit > 0) {
+      this.save.coins += credit;
+      this.coinsBanked += credit;
+    }
+  }
+
+  endRun(reason) {
+    if (this.ended) return this.result;
+    this.ended = true;
+    const S = B.score, R = B.rewards;
+    const bonus = Math.floor((this.time / 60) * R.coinsPerMinute) + this.bossKills * R.coinsPerBoss;
+    const before = this.coinsBanked;
+    this.bank(bonus);
+    const score = Math.floor(this.time * S.perSecond + this.kills * S.perKill + this.bossKills * S.perBoss + this.level * S.perLevel);
+    const sv = this.save;
+    this.result = {
+      reason, time: this.time, level: this.level, kills: this.kills, bossKills: this.bossKills,
+      coins: Math.floor(this.coins), bonus, coinsEarned: this.coinsBanked, creditedNow: this.coinsBanked - before,
+      score, cause: reason === 'death' ? this.lastHit : null,
+      newBestTime: this.time > sv.bestTime, newBestLevel: this.level > sv.bestLevel, newBestScore: score > sv.bestScore,
+    };
+    sv.bestTime = Math.max(sv.bestTime, this.time);
+    sv.bestLevel = Math.max(sv.bestLevel, this.level);
+    sv.bestScore = Math.max(sv.bestScore, score);
+    sv.totalRuns++;
+    sv.totalKills += this.kills;
+    this.state = reason === 'death' ? 'dead' : 'ended';
+    this.persist(sv);
+    this.emit(reason === 'death' ? 'death' : 'abandon', this.result);
+    return this.result;
+  }
+
+  abandon() { if (this.state === 'running' || this.state === 'paused' || this.state === 'levelup') this.endRun('abandon'); }
+
+  // ---- simulation -------------------------------------------------------
+  update(dt) {
+    if (this.state !== 'running') return;
+    this.time += dt;
+    const p = this.player, P = B.player;
+
+    // déplacement : direction normalisée, vitesse constante
+    let ix = this.input.x, iy = this.input.y;
+    const mag = Math.min(1, Math.hypot(ix, iy));
+    this.moveMag = mag;
+    p.moving = mag > P.moveThreshold;
+    if (p.moving) {
+      const l = Math.hypot(ix, iy);
+      ix /= l; iy /= l;
+      p.x += ix * this.stats.speed * dt;
+      p.y += iy * this.stats.speed * dt;
+      p.facing = Math.atan2(iy, ix);
+      const h = this.arenaHalf - p.r;
+      p.x = clamp(p.x, -h, h); p.y = clamp(p.y, -h, h);
+    }
+    p.invuln = Math.max(0, p.invuln - dt);
+    p.flash = Math.max(0, p.flash - dt);
+
+    this.attack.update(this, dt, mag);
+    this.updateSkill(dt);
+    this.updateOrbs();
+    this.updateEchoes(dt);
+    this.spawner.update(dt);
+
+    const list = this.enemies.items;
+    for (let i = 0; i < list.length; i++) if (!list[i].dead) updateEnemy(list[i], this, dt);
+    this.separateEnemies();
+    this.enemies.sweep((e) => !e.dead);
+    if (this.boss && this.boss.dead) this.boss = null;
+
+    this.hazards.sweep((h) => updateHazard(h, this, dt));
+    updateEnemyShots(this, dt);
+    updatePlayerShots(this, dt);
+    updateDrops(this, dt);
+    this.updateFx(dt);
+
+    // caméra
+    const c = this.cam, k = Math.min(1, dt * 10);
+    c.x += (p.x - c.x) * k; c.y += (p.y - c.y) * k;
+    c.shake = Math.max(0, c.shake - dt * 30);
+
+    this.flushChoices();
+  }
+
+  updateSkill(dt) {
+    this.skillCd = Math.max(0, this.skillCd - dt);
+    if (!this.skillQueued) return;
+    this.skillQueued = false;
+    if (this.skillCd > 0) return;
+    const S = B.player.skill, p = this.player;
+    let angle = p.facing, best = Infinity;
+    for (const e of this.enemies.items) {
+      if (e.dead) continue;
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d < S.range && d < best) { best = d; angle = Math.atan2(e.y - p.y, e.x - p.x); }
+    }
+    this.skillCd = S.cooldown;
+    p.facing = angle;
+    this.fireWave(angle, S.damageMult, S.speed, S.range, S.radius);
+    this.emit('skill', {});
+  }
+
+  updateOrbs() {
+    const s = this.stats, p = this.player, n = s.orbCount;
+    while (this.orbs.length < n) this.orbs.push({ x: 0, y: 0, r: 8 });
+    this.orbs.length = n;
+    for (let i = 0; i < n; i++) {
+      const a = this.time * s.orbSpeed + (i * TAU) / n;
+      const o = this.orbs[i];
+      o.x = p.x + Math.cos(a) * ORB_RADIUS;
+      o.y = p.y + Math.sin(a) * ORB_RADIUS;
+      for (const e of this.enemies.items) {
+        if (e.dead || this.time < e.orbHit) continue;
+        if (Math.hypot(e.x - o.x, e.y - o.y) < o.r + e.r) {
+          e.orbHit = this.time + 0.5;
+          this.damageEnemy(e, s.orbDmg * s.damageMult, { angle: Math.atan2(e.y - p.y, e.x - p.x), knock: 0.5, source: 'orb' });
+        }
+      }
+    }
+  }
+
+  updateEchoes(dt) {
+    if (!this.echoes.length) return;
+    const s = this.stats;
+    const range = B.player.range * s.rangeMult;
+    const half = Math.max(s.arcHalfDeg, 45) * DEG;
+    for (let i = this.echoes.length - 1; i >= 0; i--) {
+      const ec = this.echoes[i];
+      ec.t -= dt;
+      if (ec.t > 0) continue;
+      this.echoes.splice(i, 1);
+      const targets = collectTargets(this, ec.x, ec.y, ec.angle, range, half, s.maxTargets);
+      this.addSlash(ec.x, ec.y, ec.angle, range, half, '#b48cff');
+      this.hitTargets(targets, ec.angle, 0.7, false);
+    }
+  }
+
+  separateEnemies() {
+    const a = this.enemies.items;
+    for (let i = 0; i < a.length; i++) {
+      const e = a[i];
+      if (e.dead) continue;
+      for (let j = i + 1; j < a.length; j++) {
+        const f = a[j];
+        if (f.dead) continue;
+        const dx = f.x - e.x, dy = f.y - e.y;
+        const min = (e.r + f.r) * 0.85;
+        if (Math.abs(dx) > min || Math.abs(dy) > min) continue;
+        const d = Math.hypot(dx, dy) || 1e-6;
+        if (d >= min) continue;
+        const push = (min - d) * 0.5;
+        const wi = e.boss ? 0.1 : 1, wf = f.boss ? 0.1 : 1;
+        e.x -= (dx / d) * push * wi; e.y -= (dy / d) * push * wi;
+        f.x += (dx / d) * push * wf; f.y += (dy / d) * push * wf;
+      }
+    }
+  }
+
+  updateFx(dt) {
+    this.particles.sweep((q) => {
+      q.life -= dt;
+      if (q.life <= 0) return false;
+      q.x += q.vx * dt; q.y += q.vy * dt;
+      const k = Math.exp(-4 * dt); q.vx *= k; q.vy *= k;
+      return true;
+    });
+    this.texts.sweep((t) => { t.life -= dt; t.y -= 26 * dt; return t.life > 0; });
+    this.slashes.sweep((s) => { s.t += dt; return s.t < s.dur; });
+  }
+
+  /** Score et durée courants (pour l'interface). */
+  get hpRatio() { return this.player.hp / this.player.maxHp; }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "rift-hunter",
+  "version": "0.1.0",
+  "description": "RIFT HUNTER - roguelite d'action dark fantasy en vue du dessus (web, mobile-first)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

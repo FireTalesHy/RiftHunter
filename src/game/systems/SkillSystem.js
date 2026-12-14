@@ -1,0 +1,109 @@
+import { BALANCE as B } from '../config/balance.js';
+import { CARDS, CARD_BY_ID, RARITIES, isUnlocked } from '../data/cards.js';
+import { UPGRADE_BY_ID } from '../data/upgrades.js';
+
+/** Statistiques dérivées du héros à partir des rangs de cartes et des améliorations permanentes. */
+export function computeStats(ranks = {}, perm = {}) {
+  const sum = {};
+  const acc = (o) => { for (const k in o) sum[k] = (sum[k] || 0) + o[k]; };
+  for (const id in ranks) {
+    const c = CARD_BY_ID[id];
+    if (c && ranks[id] > 0) acc(c.stats(ranks[id]));
+  }
+  for (const id in perm) {
+    const u = UPGRADE_BY_ID[id];
+    if (u && perm[id] > 0) acc(u.stats(perm[id]));
+  }
+  const g = (k) => sum[k] || 0;
+  const P = B.player;
+  return {
+    damageMult: 1 + g('dmgAdd'),
+    atkSpeedMult: Math.min(3, 1 + g('atkAdd')),
+    rangeMult: 1 + g('rangeAdd'),
+    arcHalfDeg: P.baseArcHalfDeg + g('arcAdd'),
+    maxTargets: 1 + g('targetsAdd'),
+    waveEvery: g('waveEvery'),
+    waveDmg: g('waveDmg'),
+    critChance: Math.min(0.75, g('critAdd')),
+    bleedDps: g('bleedDps'),
+    slowChance: g('slowChance'),
+    slowAmt: g('slowAmt'),
+    dmgReduce: Math.min(0.6, g('reduceAdd')),
+    maxHp: P.hp + g('hpAdd'),
+    speed: P.speed * (1 + g('speedAdd')),
+    orbCount: g('orbCount'),
+    orbDmg: g('orbDmg'),
+    orbSpeed: g('orbSpeed'),
+    echoEvery: g('echoEvery'),
+    pickupRadius: P.pickupRadius * (1 + g('pickupAdd')),
+    killHeal: g('killHeal'),
+    healCap: g('healCap'),
+    xpMult: 1 + g('xpAdd'),
+    coinMult: 1 + g('coinAdd'),
+  };
+}
+
+export function eligibleCards(ctx, minRarity = 'commune') {
+  const minOrder = RARITIES[minRarity].order;
+  const ranks = ctx.ranks || {};
+  return CARDS.filter((c) => {
+    if (c.fallback) return false;
+    if ((ranks[c.id] || 0) >= c.maxRank) return false; // rang max atteint / carte sans rang déjà acquise
+    if (!isUnlocked(c, ctx.save)) return false;
+    if (ctx.level < c.minLevel) return false;
+    if (RARITIES[c.rarity].order < minOrder) return false;
+    if (c.requires && !c.requires.every((id) => (ranks[id] || 0) > 0)) return false;
+    if (c.excludes && c.excludes.some((id) => (ranks[id] || 0) > 0)) return false;
+    return true;
+  });
+}
+
+function weightedPick(list, rng) {
+  let total = 0;
+  const ws = list.map((c) => {
+    const w = (B.cards.rarityWeights[c.rarity] || 1) * (c.baseWeight || 1);
+    total += w;
+    return w;
+  });
+  let r = rng() * total;
+  for (let i = 0; i < list.length; i++) {
+    r -= ws[i];
+    if (r < 0) return i;
+  }
+  return list.length - 1;
+}
+
+/**
+ * Tire des cartes distinctes. Pour chaque emplacement : favoriteShare de chances de viser les favorites
+ * éligibles, sinon les autres ; si le groupe visé est vide, on prend l'autre. Complète avec les cartes de réserve.
+ * ctx: { ranks, level, save, favorites:Iterable<string> }
+ */
+export function drawChoices(ctx, rng, opts = {}) {
+  const count = opts.count ?? B.cards.choices;
+  const share = opts.favoriteShare ?? B.cards.favoriteShare;
+  const favs = new Set(ctx.favorites || []);
+  const pool = eligibleCards(ctx, opts.minRarity || 'commune');
+  let favPool = pool.filter((c) => favs.has(c.id));
+  let otherPool = pool.filter((c) => !favs.has(c.id));
+  const picks = [];
+  for (let slot = 0; slot < count; slot++) {
+    if (!favPool.length && !otherPool.length) break;
+    let from = rng() < share ? favPool : otherPool;
+    if (!from.length) from = from === favPool ? otherPool : favPool;
+    const i = weightedPick(from, rng);
+    const card = from[i];
+    from.splice(i, 1);
+    picks.push(card);
+  }
+  // Cartes de réserve : garantissent au moins un choix utilisable, jamais de doublon.
+  for (const c of CARDS) {
+    if (picks.length >= count) break;
+    if (c.fallback) picks.push(c);
+  }
+  return picks;
+}
+
+export function describeCard(card, ranks = {}) {
+  const next = (ranks[card.id] || 0) + 1;
+  return { rank: next, text: card.desc(next) };
+}
