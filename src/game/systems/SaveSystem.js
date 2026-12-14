@@ -35,6 +35,9 @@ export function defaultSave() {
     achievements: [],
     login: { last: '', step: 0 },
     history: [],
+    rank: { level: 1, xp: 0 },
+    firstRun: '', // jour de la dernière « première partie du jour »
+    tutorial: false,
   };
 }
 
@@ -104,6 +107,9 @@ export function validateSave(raw) {
   }
   if (Array.isArray(raw.achievements)) s.achievements = raw.achievements.filter((x) => typeof x === 'string');
   if (raw.login && typeof raw.login.last === 'string') s.login = { last: raw.login.last, step: Math.floor(num(raw.login.step, 0, 0, 6)) };
+  if (raw.rank) s.rank = { level: Math.floor(num(raw.rank.level, 1, 1, 999)), xp: Math.floor(num(raw.rank.xp, 0, 0, 1e9)) };
+  if (typeof raw.firstRun === 'string') s.firstRun = raw.firstRun;
+  s.tutorial = !!raw.tutorial;
   if (Array.isArray(raw.history)) s.history = raw.history.filter((x) => x && typeof x.id === 'string').slice(0, 40);
   return s;
 }

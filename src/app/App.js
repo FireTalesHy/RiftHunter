@@ -10,6 +10,7 @@ import { SummonScreen } from './screens/SummonScreen.js';
 import { HeroesScreen } from './screens/HeroesScreen.js';
 import { MissionsScreen } from './screens/MissionsScreen.js';
 import { ExpeditionScreen } from './screens/ExpeditionScreen.js';
+import { loginState, claimLogin } from '../game/systems/Progress.js';
 
 const SCREENS = { menu: MainMenu, deck: DeckScreen, upgrades: UpgradeScreen, summon: SummonScreen, heroes: HeroesScreen, missions: MissionsScreen, expedition: ExpeditionScreen };
 
@@ -35,6 +36,22 @@ export class App {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
     addEventListener('blur', () => this.pause());
     this.show('menu');
+    if (save.stats.runs > 0 && loginState(save).canClaim) this.loginPopup();
+  }
+
+  /** Récompense de connexion quotidienne, proposée à l'ouverture. */
+  loginPopup() {
+    const st = loginState(this.save);
+    const box = h('div', { class: 'login-pop', role: 'dialog', 'aria-label': 'Récompense de connexion' },
+      h('div', { class: 'lp-card' },
+        h('h2', { class: 'g-title', text: 'Bon retour, chasseur !' }),
+        h('p', { class: 'dim', text: 'Ta récompense de connexion t’attend. Reviens chaque jour : le 7e jour rapporte 1 000 💎.' }),
+        h('div', { class: 'login-grid' }, st.rewards.map((r, i) => h('div', { class: `day ${i < st.step ? 'got' : ''} ${i === st.step ? 'today' : ''} ${i === 6 ? 'big' : ''}` },
+          h('span', { class: 'dim', text: `Jour ${i + 1}` }), h('strong', { text: `💎 ${r}` })))),
+        h('button', { class: 'g-btn play', id: 'btn-login-claim', onclick: () => {
+          const n = claimLogin(this.save); this.persist(); this.audio.play('levelup'); box.remove(); this.show('menu'); this.flash(`+${n} 💎`, 1500);
+        } }, h('span', { class: 'big', text: `RÉCUPÉRER 💎 ${st.rewards[st.step]}` }))));
+    this.screenRoot.append(box);
   }
 
   persist() { this._persist(this.save); }
@@ -70,6 +87,11 @@ export class App {
     this.audio.play('click');
     this.clearScreens();
     this.game.start();
+    if (!this.save.tutorial) { // conseils de la toute première partie, sans bloquer le jeu
+      this.save.tutorial = true; this.persist();
+      const tips = ['Déplace-toi (joystick ou ZQSD) pour esquiver', 'Arrête-toi : ton héros attaque tout seul', 'Monte de niveau et choisis une carte parmi trois', 'Bats le boss après 5 vagues pour gagner des 💎'];
+      tips.forEach((t, i) => setTimeout(() => { if (this.game.state === 'running') this.flash(t, 3000); }, 600 + i * 3800));
+    }
     this.input.reset();
     this.root.querySelector('#hud').classList.remove('hidden');
     this.setPlaying(true);

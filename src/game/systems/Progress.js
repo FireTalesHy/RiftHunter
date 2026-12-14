@@ -89,3 +89,35 @@ export function recordRun(save, r, biome) {
   save.biomes[biome] ||= { best: 0 };
   save.biomes[biome].best = Math.max(save.biomes[biome].best, r.bossKills > 0 ? Math.max(2, reached) : r.round || 1);
 }
+
+/** Rang de chasseur (compte) : XP gagnée à chaque partie, chaque rang rapporte des cristaux. */
+export const RANK = {
+  xpFor: (lvl) => Math.round(120 * Math.pow(1.18, lvl - 1)),
+  reward: (lvl) => (lvl % 5 === 0 ? 300 : 100),
+};
+export const runXp = (r) => r.kills + (r.wavesCleared || 0) * 15 + r.bossKills * 80 + Math.floor((r.time || 0) / 10);
+
+/** Ajoute de l'XP de rang ; renvoie l'état avant / après et les rangs gagnés (cristaux crédités). */
+export function addRankXp(save, xp) {
+  const from = { ...save.rank };
+  save.rank.xp += xp;
+  const ups = [];
+  while (save.rank.xp >= RANK.xpFor(save.rank.level)) {
+    save.rank.xp -= RANK.xpFor(save.rank.level);
+    save.rank.level++;
+    const reward = RANK.reward(save.rank.level);
+    save.crystals += reward;
+    ups.push({ level: save.rank.level, reward });
+  }
+  return { from, to: { ...save.rank }, ups, xp };
+}
+
+/** Bonus de la première partie du jour (cristaux ×2). */
+export const firstRunAvailable = (save, date = new Date()) => save.firstRun !== dayKey(date);
+
+/** Temps restant avant minuit (nouvelles missions, connexion). */
+export function untilMidnight(date = new Date()) {
+  const m = new Date(date); m.setHours(24, 0, 0, 0);
+  const s = Math.max(0, Math.floor((m - date) / 1000));
+  return `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`;
+}

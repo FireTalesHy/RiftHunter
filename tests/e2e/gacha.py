@@ -42,7 +42,7 @@ with sync_playwright() as p:
     check(pg.evaluate('window.__rift.game.kills') > 0, 'la faux élimine des ennemis')
     pg.evaluate("window.__rift.game.player.hp = 1; window.__rift.game.player.maxHp = 1; window.__rift.game.player.invuln = 0; window.__rift.game.hurtPlayer(99, 'Test')")
     pg.wait_for_selector('.results')
-    check('💎' in pg.inner_text('.res-crystals'), 'résultats : cristaux gagnés affichés')
+    check('💎' in pg.inner_text('.rs-crys'), 'résultats : cristaux gagnés affichés')
     pg.click('#btn-menu'); pg.click('#btn-missions'); pg.wait_for_selector('.mission')
     check(pg.locator('.mission').count() == 3, 'trois missions quotidiennes')
     check(not errs, f'aucune erreur console ({errs[:3]})')

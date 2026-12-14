@@ -15,7 +15,8 @@ import { ObstacleField } from '../systems/Obstacles.js';
 import { MeleeSystem } from '../systems/MeleeSystem.js';
 import { FX_MANIFEST } from '../render/fxManifest.js';
 import { BIOME_BY_ID } from '../data/biomes.js';
-import { recordRun } from '../systems/Progress.js';
+import { recordRun, addRankXp, runXp, firstRunAvailable } from '../systems/Progress.js';
+import { dayKey } from '../data/meta.js';
 import { angleDiff } from '../systems/mathutil.js';
 
 const DEG = Math.PI / 180;
@@ -525,10 +526,13 @@ export class ArenaScene {
       score, cause: reason === 'death' ? this.lastHit : null,
       newBestTime: this.time > sv.bestTime, newBestLevel: this.level > sv.bestLevel, newBestScore: score > sv.bestScore,
     };
-    const crystals = Math.floor((this.wavesCleared * 5 + this.bossKills * 40 + Math.floor(this.kills / 20)) * this.biome.mult * this.stats.crystalMult);
+    let crystals = Math.floor((this.wavesCleared * 5 + this.bossKills * 40 + Math.floor(this.kills / 20)) * this.biome.mult * this.stats.crystalMult);
+    const firstBonus = !!sv.rank && crystals > 0 && firstRunAvailable(sv);
+    if (firstBonus) { crystals *= 2; sv.firstRun = dayKey(); }
     sv.crystals = (sv.crystals || 0) + crystals;
-    Object.assign(this.result, { crystals, wavesCleared: this.wavesCleared, elites: this.elitesKilled, biome: this.biome.id, hero: this.stats.hero });
+    Object.assign(this.result, { crystals, firstBonus, wavesCleared: this.wavesCleared, elites: this.elitesKilled, biome: this.biome.id, hero: this.stats.hero });
     if (sv.stats) recordRun(sv, this.result, this.biome.id);
+    if (sv.rank) this.result.rank = addRankXp(sv, runXp(this.result));
     sv.bestTime = Math.max(sv.bestTime, this.time);
     sv.bestLevel = Math.max(sv.bestLevel, this.level);
     sv.bestScore = Math.max(sv.bestScore, score);

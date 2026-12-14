@@ -123,6 +123,7 @@ with sync_playwright() as p:
     # persistance
     best = page.evaluate('window.__rift.save.bestTime')
     page.reload(); page.wait_for_function('window.__rift')
+    page.evaluate("document.querySelector('.login-pop')?.remove()")
     check(page.evaluate('window.__rift.save.bestTime') == best and best > 200, f'record conservé après rechargement ({best:.0f} s)')
     check(page.evaluate('window.__rift.save.coins') >= coins, 'pièces conservées')
     page.screenshot(path=f'{OUT}/10-menu-after.png')

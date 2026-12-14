@@ -141,11 +141,24 @@ test('fin de partie : cristaux gagnés, compteurs et record du biome', () => {
   g.wavesCleared = 4; g.bossKills = 1; g.kills = 100; g.spawner.round = 2;
   const before = g.save.crystals;
   g.hurtPlayer(9999, 'x');
-  assert.equal(g.result.crystals, 4 * 5 + 40 + 5);
-  assert.equal(g.save.crystals, before + g.result.crystals);
+  assert.ok(g.result.firstBonus, 'bonus de la première partie du jour');
+  assert.equal(g.result.crystals, (4 * 5 + 40 + 5) * 2);
+  const rankGain = g.result.rank.ups.reduce((a, u) => a + u.reward, 0);
+  assert.equal(g.save.crystals, before + g.result.crystals + rankGain);
+  assert.ok(g.result.rank.xp > 0);
   assert.equal(g.save.stats.bosses, 1); assert.equal(g.save.stats.waves, 4); assert.equal(g.save.stats.runs, 1);
   assert.ok(isBiomeUnlocked(g.save, 'glacier'), 'le 1er boss vaincu débloque le biome suivant');
   assert.ok(!isBiomeUnlocked(g.save, 'forge'));
+  g.start(); g.wavesCleared = 4; g.bossKills = 1; g.kills = 100; g.hurtPlayer(9999, 'x');
+  assert.ok(!g.result.firstBonus); assert.equal(g.result.crystals, 4 * 5 + 40 + 5);
+});
+
+test('rang de chasseur : paliers et récompenses', async () => {
+  const { addRankXp, RANK } = await import('../src/game/systems/Progress.js');
+  const s = defaultSave(); const c0 = s.crystals;
+  const r = addRankXp(s, RANK.xpFor(1) + RANK.xpFor(2) + 5);
+  assert.equal(s.rank.level, 3); assert.equal(s.rank.xp, 5); assert.equal(r.ups.length, 2);
+  assert.equal(s.crystals, c0 + 200);
 });
 
 test('biomes : ennemis propres, boss propres, difficulté', () => {
