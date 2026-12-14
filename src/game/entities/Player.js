@@ -12,5 +12,6 @@ export function createPlayer(stats) {
     flash: 0,
     healWindow: 0, // fenêtre glissante du plafond de soin (Souverain du sang)
     healInWindow: 0,
+    chillUntil: 0,
   };
 }

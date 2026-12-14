@@ -45,7 +45,7 @@ export function DeckScreen(app) {
   }
 
   refresh();
-  return h('div', { class: 'screen panel-screen' },
+  return h('div', { class: 'screen panel-screen gacha-screen' },
     h('div', { class: 'panel-head' },
       h('button', { class: 'btn small', id: 'btn-back', onclick: () => app.show('menu') }, '← Retour'),
       h('h2', { text: 'Deck favori' }), counter),

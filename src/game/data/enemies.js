@@ -50,6 +50,34 @@ export const ENEMIES = {
     hp: 34, speed: 48, radius: 8, contact: 0, xp: 3, keep: [170, 240],
     heal: { interval: 3.6, radius: 120, ratio: 0.25 },
   },
+  loup_givre: {
+    id: 'loup_givre', name: 'Loup de givre', behavior: 'chase', sprite: 'loup_givre',
+    hp: 26, speed: 128, radius: 8, contact: 7, xp: 2, chill: 1.4,
+  },
+  elementaire_glace: {
+    id: 'elementaire_glace', name: 'Élémentaire de glace', behavior: 'ranged', sprite: 'elementaire_glace',
+    hp: 38, speed: 44, radius: 9, contact: 0, xp: 3, keep: [170, 230], range: 310,
+    shoot: { interval: 2.4, telegraph: 0.6, speed: 230, damage: 9, radius: 6, life: 2.4 },
+  },
+  diablotin: {
+    id: 'diablotin', name: 'Diablotin de lave', behavior: 'chase', sprite: 'diablotin',
+    hp: 24, speed: 96, radius: 7, contact: 6, xp: 2, trail: { every: 1.6, radius: 22, delay: 0.8, damage: 9 },
+  },
+  golem_magma: {
+    id: 'golem_magma', name: 'Golem de magma', behavior: 'brute', sprite: 'golem_magma',
+    hp: 120, speed: 36, radius: 14, contact: 11, xp: 5,
+    slam: { interval: 3, telegraph: 0.8, trigger: 70, reach: 34, radius: 52, half: 60 * DEG, damage: 20 },
+    deathBlast: { name: 'éruption', radius: 62, delay: 0.75, damage: 22 },
+  },
+  spore: {
+    id: 'spore', name: 'Spore gonflée', behavior: 'chase', sprite: 'spore',
+    hp: 30, speed: 42, radius: 10, contact: 5, xp: 2, deathBlast: { name: 'nuage toxique', radius: 56, delay: 0.85, damage: 12 },
+  },
+  liane: {
+    id: 'liane', name: 'Liane carnivore', behavior: 'ranged', sprite: 'liane',
+    hp: 60, speed: 0, radius: 10, contact: 0, xp: 3, keep: [0, 1e9], range: 330,
+    shoot: { interval: 2, telegraph: 0.5, speed: 250, damage: 9, radius: 5, life: 2 },
+  },
   spectre: {
     id: 'spectre', name: 'Spectre', behavior: 'chase', sprite: 'spectre', ghost: true,
     hp: 24, speed: 86, radius: 8, contact: 7, xp: 2,
@@ -92,6 +120,36 @@ export const BOSSES = {
       volley: { telegraph: 0.7, count: 9, spread: 70 * DEG, speed: 230, damage: 10, radius: 6, life: 2.4 },
       charge: CHARGE,
     },
+  },
+};
+BOSSES.reine_givre = {
+  id: 'reine_givre', name: 'Reine de givre', behavior: 'boss', sprite: 'reine_givre',
+  hp: 1500, speed: 60, radius: 22, contact: 13, xp: 50,
+  approachMax: 2.3, approachDist: 210, recover: 1.1, hpPerBoss: 0.6,
+  attacks: {
+    nova: { telegraph: 0.95, count: 10, r1: 95, r2: 180, radius: 30, damage: 20 },
+    spiral: { telegraph: 0.6, duration: 2.6, every: 0.09, arms: 4, speed: 160, damage: 9, radius: 6, life: 3.2, spin: 1.8 },
+    rain: { telegraph: 1.0, count: 8, radius: 34, spread: 200, damage: 17 },
+  },
+};
+BOSSES.seigneur_forge = {
+  id: 'seigneur_forge', name: 'Seigneur de la forge', behavior: 'boss', sprite: 'seigneur_forge',
+  hp: 1900, speed: 56, radius: 26, contact: 17, xp: 55,
+  approachMax: 2.2, approachDist: 170, recover: 1.3, hpPerBoss: 0.6,
+  attacks: {
+    charge: CHARGE,
+    quake: { telegraph: 0.85, lines: 3, count: 8, step: 42, radius: 26, damage: 24, spread: 24 * DEG },
+    volley: { telegraph: 0.65, count: 11, spread: 80 * DEG, speed: 240, damage: 11, radius: 6, life: 2.4 },
+  },
+};
+BOSSES.mere_racine = {
+  id: 'mere_racine', name: 'Mère-racine', behavior: 'boss', sprite: 'mere_racine',
+  hp: 2100, speed: 40, radius: 26, contact: 15, xp: 60,
+  approachMax: 2.6, approachDist: 230, recover: 1.2, hpPerBoss: 0.6,
+  attacks: {
+    summon: { telegraph: 0.9, count: 3, type: 'liane', max: 6 },
+    quake: { telegraph: 0.9, lines: 5, count: 6, step: 44, radius: 24, damage: 20, spread: 30 * DEG },
+    nova: { telegraph: 1.0, count: 8, r1: 100, r2: 190, radius: 32, damage: 18 },
   },
 };
 export const BOSS_ORDER = ['gardien', 'liche', 'colosse'];

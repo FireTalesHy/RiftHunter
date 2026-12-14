@@ -36,6 +36,13 @@ export function updateEnemy(e, g, dt) {
     case 'chase':
       moveToward(e, p.x, p.y, sp, dt);
       touchPlayer(e, g, `${def.name} (contact)`);
+      if (def.trail) { // traînée de lave
+        e.t += dt;
+        if (e.t >= def.trail.every) {
+          e.t = 0;
+          g.addHazard({ kind: 'circle', x: e.x, y: e.y, r: def.trail.radius, delay: def.trail.delay, damage: def.trail.damage * e.dmgMult, source: `${def.name} — flaque de lave` });
+        }
+      }
       break;
 
     case 'ranged':

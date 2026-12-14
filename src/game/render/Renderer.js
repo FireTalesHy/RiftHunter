@@ -1,11 +1,12 @@
 import { BALANCE as B } from '../config/balance.js';
-import { ART_UNIT } from './sprites.js';
+import { ART_UNIT, buildFloorTiles } from './sprites.js';
+import { HERO_BY_ID } from '../data/heroes.js';
 import { createRng } from '../systems/mathutil.js';
 import { FX_MANIFEST } from './fxManifest.js';
 
 const GROUND_FX = new Set(['portal', 'boss_in']);
 
-const TILE_WORLD = 32 * ART_UNIT;
+const TILE_WORLD = 64;
 
 export class Renderer {
   constructor(canvas, sprites, tiles, fxImgs = {}) {
@@ -107,11 +108,12 @@ export class Renderer {
     const i1 = Math.min(Math.ceil(half * 2 / TILE_WORLD), Math.ceil((this.cx + this.w / unit / 2 + half) / TILE_WORLD));
     const j0 = Math.max(0, Math.floor((this.cy - this.h / unit / 2 + half) / TILE_WORLD));
     const j1 = Math.min(Math.ceil(half * 2 / TILE_WORLD), Math.ceil((this.cy + this.h / unit / 2 + half) / TILE_WORLD));
+    const tiles = this.tilesFor(g.biome);
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
         const k = ((i * 73856093) ^ (j * 19349663)) >>> 0;
         const v = k % 11;
-        const tile = this.tiles[v < 5 ? 0 : v < 7 ? 1 : v < 8 ? 2 : v < 9 ? 3 : v < 10 ? 4 : 5];
+        const tile = tiles[((k >>> 4) % 23 === 0) ? 4 + 3 * ((k >>> 9) & 1) : ((k >>> 4) % 41 === 0) ? 9 : [0, 1, 2, 3, 5, 6, 8][v % 7]];
         const px = this.sx(-half + i * TILE_WORLD), py = this.sy(-half + j * TILE_WORLD);
         ctx.drawImage(tile, px, py, ts + 1, ts + 1);
       }
@@ -121,8 +123,9 @@ export class Renderer {
         if (!this.visible(r.x, r.y, r.r * 2)) continue;
         const a = 0.18 + 0.1 * Math.sin(t * 1.6 + r.ph);
         const gr = ctx.createRadialGradient(this.sx(r.x), this.sy(r.y), 0, this.sx(r.x), this.sy(r.y), r.r * unit);
-        gr.addColorStop(0, `rgba(140,90,255,${a})`);
-        gr.addColorStop(1, 'rgba(140,90,255,0)');
+        const rc = g.biome?.rift || '140,90,255';
+        gr.addColorStop(0, `rgba(${rc},${a})`);
+        gr.addColorStop(1, `rgba(${rc},0)`);
         ctx.fillStyle = gr;
         ctx.fillRect(this.sx(r.x) - r.r * unit, this.sy(r.y) - r.r * unit, r.r * 2 * unit, r.r * 2 * unit);
       }
@@ -131,6 +134,13 @@ export class Renderer {
     ctx.strokeStyle = '#4b3a86';
     ctx.lineWidth = Math.max(2, 3 * unit);
     ctx.strokeRect(x0, y0, size, size);
+  }
+
+  tilesFor(biome) {
+    this.tileCache ||= {};
+    const id = biome?.id || 'cryptes';
+    if (!this.tileCache[id]) this.tileCache[id] = typeof document !== 'undefined' ? buildFloorTiles(biome?.floor) : this.tiles;
+    return this.tileCache[id];
   }
 
   drawFog(t) {
@@ -175,16 +185,21 @@ export class Renderer {
     const p = g.player, { ctx, unit } = this;
     if (!this.visible(p.x, p.y, 40)) return;
     this.shadow(p.x, p.y, 10);
-    const anim = !!this.sprites.player.frames;
+    const spr = this.sprites[HERO_BY_ID[g.stats.hero]?.sprite] || this.sprites.player;
+    const anim = !!spr.frames;
     const bob = p.moving && !anim ? Math.round(Math.abs(Math.sin(t * 14)) * -2 * unit) : 0;
     const blink = p.invuln > 0 && p.flash <= 0 && Math.floor(t * 18) % 2 === 0;
     const flip = Math.cos(p.facing) < 0;
     const behind = Math.sin(g.attack.swing ? g.attack.swing.angle : p.facing) < -0.3; // arc derrière si on vise vers le haut
-    if (behind) this.drawBow(g, t);
-    this.sprite(this.sprites.player, p.x, p.y - 2, {
-      flip, dy: bob, alpha: blink ? 0.45 : 1, variant: p.flash > 0 ? 'white' : null, frame: p.moving ? t * 10 : t * 2.5,
+    const bow = g.stats.weapon === 'bow';
+    if (behind && bow) this.drawBow(g, t);
+    this.sprite(spr, p.x, p.y - 2, {
+      flip, dy: bob, alpha: blink ? 0.45 : 1, variant: p.flash > 0 ? 'white' : g.time < p.chillUntil ? 'ice' : null, frame: p.moving ? t * 10 : t * 2.5,
     });
-    if (!behind) this.drawBow(g, t);
+    if (!behind && bow) this.drawBow(g, t);
+    if (!bow && g.attack.swing && !g.attack.swing.done) { // élan de l'arme
+      ctx.globalAlpha = 0.5; this.drawSlash({ x: p.x, y: p.y - 2, angle: g.attack.swing.angle, range: 18, half: 0.9, t: 0.05, dur: 0.18, color: HERO_BY_ID[g.stats.hero].color }); ctx.globalAlpha = 1;
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -249,7 +264,7 @@ export class Renderer {
 
   drawEnemy(e, g, t) {
     if (!this.visible(e.x, e.y, 60)) return;
-    const spr = this.sprites[e.def.sprite];
+    const spr = this.sprites[e.def.sprite] || this.sprites.charognard;
     const { ctx, unit } = this;
     this.shadow(e.x, e.y, e.r);
     const walk = e.def.behavior !== 'boss' && !spr.frames ? Math.round(Math.abs(Math.sin(t * 9 + e.id)) * -1.5 * unit) : 0;
@@ -351,7 +366,7 @@ export class Renderer {
   }
 
   drawEcho(ec, g) {
-    this.sprite(this.sprites.player, ec.x, ec.y, { variant: 'ice', alpha: 0.35, flip: Math.cos(ec.angle) < 0 });
+    this.sprite(this.sprites[HERO_BY_ID[g.stats.hero]?.sprite] || this.sprites.player, ec.x, ec.y, { variant: 'ice', alpha: 0.35, flip: Math.cos(ec.angle) < 0 });
   }
 
   drawOrb(o, t) {
@@ -374,7 +389,7 @@ export class Renderer {
     }
     if (s.kind === 'arrow') {
       const u = (v) => v * unit;
-      const special = s.fire ? 'fire_arrow' : s.volt ? 'volt_arrow' : s.homing > 0 ? 'homing_arrow' : null;
+      const special = s.fire ? 'fire_arrow' : s.volt ? 'volt_arrow' : s.magic || s.homing > 0 ? 'homing_arrow' : null;
       if (special && this.fxImgs[special]) {
         ctx.restore();
         const m = FX_MANIFEST[special];
@@ -383,6 +398,7 @@ export class Renderer {
         ctx.translate(this.sx(s.x), this.sy(s.y));
         ctx.rotate(s.angle);
       }
+      if (s.magic && this.fxImgs.homing_arrow) { ctx.restore(); return; }
       const piercing = s.pierce > 0;
       ctx.lineCap = 'butt';
       ctx.strokeStyle = '#0a0a12'; ctx.lineWidth = Math.max(3, u(3.6));
@@ -489,6 +505,7 @@ export class Renderer {
   drawObstacles(g, t) {
     const { ctx, unit } = this;
     const glow = g.obstacles.moving;
+    const OC = g.biome?.obstacle || { top: '#5c5c6b', side: '#2c2c38', edge: '#7d7d8c', rune: '160,112,224' };
     for (const o of g.obstacles.list) {
       if (o.w <= 2 || o.h <= 2 || !this.visible(o.x, o.y, Math.max(o.w, o.h))) continue;
       const x = this.sx(o.x - o.w / 2), y = this.sy(o.y - o.h / 2), w = Math.round(o.w * unit), h = Math.round(o.h * unit);
@@ -496,14 +513,14 @@ export class Renderer {
       ctx.fillStyle = 'rgba(0,0,0,0.4)';
       ctx.fillRect(x + Math.round(3 * unit), y + Math.round(5 * unit), w, h); // ombre
       ctx.fillStyle = '#0a0a12'; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
-      ctx.fillStyle = '#2c2c38'; ctx.fillRect(x, y, w, h); // flanc
-      ctx.fillStyle = '#5c5c6b'; ctx.fillRect(x, y, w, h - lip); // dessus
-      ctx.fillStyle = '#7d7d8c'; ctx.fillRect(x, y, w, Math.max(1, Math.round(2 * unit))); // arête éclairée
+      ctx.fillStyle = OC.side; ctx.fillRect(x, y, w, h); // flanc
+      ctx.fillStyle = OC.top; ctx.fillRect(x, y, w, h - lip); // dessus
+      ctx.fillStyle = OC.edge; ctx.fillRect(x, y, w, Math.max(1, Math.round(2 * unit))); // arête éclairée
       ctx.fillStyle = '#42424f';
       for (let cx = 8; cx < o.w - 4; cx += 14) ctx.fillRect(x + Math.round(cx * unit), y + Math.round(4 * unit), Math.max(1, Math.round(unit)), Math.max(1, h - lip - Math.round(7 * unit)));
       if (glow) { // runes qui s'allument quand les blocs bougent
         const a = 0.45 + 0.35 * Math.sin(t * 6 + o.x * 0.05);
-        ctx.fillStyle = `rgba(160,112,224,${a})`;
+        ctx.fillStyle = `rgba(${OC.rune},${a})`;
         const rw = Math.max(2, Math.round(4 * unit));
         ctx.fillRect(Math.round(x + w / 2 - rw / 2), y + h - lip + Math.round(unit), rw, Math.max(2, lip - Math.round(2 * unit)));
       }
@@ -547,7 +564,7 @@ export class Renderer {
     const { ctx, unit } = this;
     const x = this.sx(s.x), y = this.sy(s.y), r = Math.round((s.r + 1) * unit);
     const ang = Math.atan2(s.vy, s.vx);
-    if ((s.style === 'eorb' || s.style === 'egreen') && this.fxImgs[s.style]) {
+    if (['eorb', 'egreen', 'eice', 'efire'].includes(s.style) && this.fxImgs[s.style]) {
       const m = FX_MANIFEST[s.style];
       this.drawFxFrame(s.style, Math.floor(performance.now() / 1000 * m.fps + s.x) % m.n, s.x, s.y, ang, 1.3);
       return;

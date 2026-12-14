@@ -352,5 +352,27 @@ export const FX_MANIFEST = {
     "px": 8.94,
     "py": 2.53,
     "src": "projectiles/plasma-shot"
+  },
+  "eice": {
+    "file": "eice.png",
+    "w": 12,
+    "h": 5,
+    "n": 12,
+    "fps": 15,
+    "loop": true,
+    "px": 9.62,
+    "py": 2.72,
+    "src": "projectiles/plasma-shot"
+  },
+  "efire": {
+    "file": "efire.png",
+    "w": 12,
+    "h": 5,
+    "n": 12,
+    "fps": 15,
+    "loop": true,
+    "px": 9.62,
+    "py": 2.72,
+    "src": "projectiles/plasma-shot"
   }
 };

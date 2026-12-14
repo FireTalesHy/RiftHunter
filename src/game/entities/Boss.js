@@ -61,7 +61,7 @@ function chooseAttack(e, g) {
       }
       break;
     case 'quake':
-      for (let l = -1; l <= 1; l++) {
+      for (let l = -(cfg.lines >> 1); l <= cfg.lines >> 1; l++) {
         const an = e.lock + l * cfg.spread;
         for (let j = 0; j < cfg.count; j++) {
           const d = 50 + j * cfg.step;

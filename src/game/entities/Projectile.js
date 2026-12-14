@@ -19,7 +19,7 @@ export function updateEnemyShots(g, dt) {
       if (Math.hypot(s.x - o.x, s.y - o.y) < s.r + o.r) { g.burst(s.x, s.y, '#5fd8ff', 4, 50); return false; }
     }
     if (p.invuln <= 0 && Math.hypot(s.x - p.x, s.y - p.y) < s.r + p.r) {
-      g.hurtPlayer(s.damage, s.source);
+      if (g.hurtPlayer(s.damage, s.source) && s.chill) g.chill(s.chill);
       return false;
     }
     return true;

@@ -1,7 +1,7 @@
 // Tous les réglages d'équilibrage du prototype. Valeurs de départ, pas un équilibrage final.
 export const BALANCE = {
   fixedStep: 1 / 60,
-  view: { minSide: 360 }, // unités monde visibles sur le petit côté de l'écran
+  view: { minSide: 300 }, // unités monde visibles sur le petit côté de l'écran
   arena: { size: 1000 }, // carré centré sur (0,0)
 
   player: {

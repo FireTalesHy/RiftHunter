@@ -1,91 +1,175 @@
 {
   "player": {
     "file": "hd-player.png",
-    "unit": 1,
+    "unit": 0.5,
     "frames": 4,
     "fps": 7
   },
   "charognard": {
     "file": "hd-charognard.png",
-    "unit": 1,
+    "unit": 0.5,
     "frames": 4,
     "fps": 7
   },
   "traqueur": {
     "file": "hd-traqueur.png",
-    "unit": 1,
+    "unit": 0.5,
     "frames": 4,
     "fps": 7
   },
   "arbaletrier": {
     "file": "hd-arbaletrier.png",
-    "unit": 1,
+    "unit": 0.5,
     "frames": 4,
     "fps": 7
   },
   "brute": {
     "file": "hd-brute.png",
-    "unit": 1,
+    "unit": 0.5,
     "frames": 4,
     "fps": 7
   },
   "sorcier": {
     "file": "hd-sorcier.png",
-    "unit": 1,
+    "unit": 0.5,
     "frames": 4,
     "fps": 7
   },
   "kamikaze": {
     "file": "hd-kamikaze.png",
-    "unit": 1,
+    "unit": 0.5,
     "frames": 4,
     "fps": 7
   },
   "chargeur": {
     "file": "hd-chargeur.png",
-    "unit": 1,
+    "unit": 0.5,
     "frames": 4,
     "fps": 7
   },
   "scindeur": {
     "file": "hd-scindeur.png",
-    "unit": 1,
+    "unit": 0.5,
     "frames": 4,
     "fps": 7
   },
   "gelee": {
     "file": "hd-gelee.png",
-    "unit": 1,
+    "unit": 0.5,
     "frames": 4,
     "fps": 7
   },
   "chaman": {
     "file": "hd-chaman.png",
-    "unit": 1,
+    "unit": 0.5,
     "frames": 4,
     "fps": 7
   },
   "spectre": {
     "file": "hd-spectre.png",
-    "unit": 1,
+    "unit": 0.5,
     "frames": 4,
     "fps": 7
   },
   "gardien": {
     "file": "hd-gardien.png",
-    "unit": 1,
+    "unit": 0.5,
     "frames": 4,
     "fps": 7
   },
   "liche": {
     "file": "hd-liche.png",
-    "unit": 1,
+    "unit": 0.5,
     "frames": 4,
     "fps": 7
   },
   "colosse": {
     "file": "hd-colosse.png",
-    "unit": 1,
+    "unit": 0.5,
+    "frames": 4,
+    "fps": 7
+  },
+  "kaelis": {
+    "file": "hd-kaelis.png",
+    "unit": 0.5,
+    "frames": 4,
+    "fps": 7
+  },
+  "nyra": {
+    "file": "hd-nyra.png",
+    "unit": 0.5,
+    "frames": 4,
+    "fps": 7
+  },
+  "brann": {
+    "file": "hd-brann.png",
+    "unit": 0.5,
+    "frames": 4,
+    "fps": 7
+  },
+  "seraphine": {
+    "file": "hd-seraphine.png",
+    "unit": 0.5,
+    "frames": 4,
+    "fps": 7
+  },
+  "vex": {
+    "file": "hd-vex.png",
+    "unit": 0.5,
+    "frames": 4,
+    "fps": 7
+  },
+  "loup_givre": {
+    "file": "hd-loup_givre.png",
+    "unit": 0.5,
+    "frames": 4,
+    "fps": 7
+  },
+  "elementaire_glace": {
+    "file": "hd-elementaire_glace.png",
+    "unit": 0.5,
+    "frames": 4,
+    "fps": 7
+  },
+  "diablotin": {
+    "file": "hd-diablotin.png",
+    "unit": 0.5,
+    "frames": 4,
+    "fps": 7
+  },
+  "golem_magma": {
+    "file": "hd-golem_magma.png",
+    "unit": 0.5,
+    "frames": 4,
+    "fps": 7
+  },
+  "spore": {
+    "file": "hd-spore.png",
+    "unit": 0.5,
+    "frames": 4,
+    "fps": 7
+  },
+  "liane": {
+    "file": "hd-liane.png",
+    "unit": 0.5,
+    "frames": 4,
+    "fps": 7
+  },
+  "reine_givre": {
+    "file": "hd-reine_givre.png",
+    "unit": 0.5,
+    "frames": 4,
+    "fps": 7
+  },
+  "seigneur_forge": {
+    "file": "hd-seigneur_forge.png",
+    "unit": 0.5,
+    "frames": 4,
+    "fps": 7
+  },
+  "mere_racine": {
+    "file": "hd-mere_racine.png",
+    "unit": 0.5,
     "frames": 4,
     "fps": 7
   }

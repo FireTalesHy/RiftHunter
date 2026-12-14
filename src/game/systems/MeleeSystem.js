@@ -24,7 +24,7 @@ export class MeleeSystem {
     if (e.dead) return;
     const s = g.stats;
     const crit = s.critChance > 0 && g.rng() < s.critChance;
-    let dmg = B.player.damage * s.damageMult * s.meleeMult * mult * (crit ? B.player.critMult : 1);
+    let dmg = s.baseDamage * s.damageMult * s.meleeMult * mult * (crit ? B.player.critMult : 1);
     if (o.execute && !e.boss && e.hp - dmg < e.maxHp * o.execute) {
       dmg = e.hp + 1;
       g.text(e.x, e.y - e.r - 6, 'EXÉCUTION', '#ff5ad1', true);

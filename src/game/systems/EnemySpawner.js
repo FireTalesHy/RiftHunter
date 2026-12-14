@@ -27,7 +27,7 @@ export class EnemySpawner {
 
   planRound() {
     this.plan = [];
-    for (let w = 1; w <= R.waves; w++) this.plan.push(composeWave(this.round, w, this.g.rng));
+    for (let w = 1; w <= R.waves; w++) this.plan.push(composeWave(this.round, w, this.g.rng, this.g.biome));
     this.roundTotal = this.plan.reduce((a, l) => a + l.length, 0);
     this.roundSpawned = 0; this.roundKilled = 0;
   }
@@ -49,7 +49,7 @@ export class EnemySpawner {
 
   startBoss() {
     this.phase = 'boss';
-    const def = bossDef(this.bossesSpawned);
+    const def = bossDef(this.bossesSpawned, this.g.biome);
     const pt = this.findPoint(190, 250);
     this.g.addFx('boss_in', pt.x, pt.y, { essential: true });
     this.portals.push({ t: R.bossDelay, x: pt.x, y: pt.y, boss: def });
@@ -79,7 +79,7 @@ export class EnemySpawner {
   spawnEnemy(type, x, y, elite, tag) {
     const g = this.g, e = g.enemies.get();
     if (!e) return null;
-    g.initEnemy(e, type, x, y, roundScale(this.round, Math.max(1, this.wave)), elite);
+    g.initEnemy(e, type, x, y, roundScale(this.round, Math.max(1, this.wave), this.g.biome), elite);
     e.tag = tag;
     if (tag === this.key) { this.waveSpawned++; this.roundSpawned++; }
     return e;
@@ -117,7 +117,7 @@ export class EnemySpawner {
       if (q.boss) {
         const e = g.enemies.get();
         if (!e) continue;
-        g.initBoss(e, q.x, q.y, roundScale(this.round, R.waves), this.bossesSpawned, q.boss);
+        g.initBoss(e, q.x, q.y, roundScale(this.round, R.waves, this.g.biome), this.bossesSpawned, q.boss);
         e.tag = 'boss';
         g.boss = e; this.bossEnemy = e;
         this.bossesSpawned++;
@@ -147,6 +147,7 @@ export class EnemySpawner {
         } else this.gap = 0.3;
       }
       if (!this.queue.length && !this.portals.length && this.waveKilled >= this.waveTotal) {
+        g.wavesCleared = (g.wavesCleared || 0) + 1;
         g.emit('waveClear', { round: this.round, wave: this.wave });
         this.startBreak(this.wave < R.waves ? 'wave' : 'boss');
       }

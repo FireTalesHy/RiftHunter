@@ -13,7 +13,7 @@ export class AutoAttackSystem {
   /** Cible la plus proche dans la portée de l'arc ; à égalité, la plus proche de l'orientation actuelle. */
   findTarget(g) {
     const p = g.player;
-    const range = B.player.range * g.stats.rangeMult;
+    const range = g.stats.baseRange * g.stats.rangeMult;
     let best = null, bestD = Infinity, bestA = Infinity;
     for (const e of g.enemies.items) {
       if (e.dead) continue;
@@ -40,7 +40,7 @@ export class AutoAttackSystem {
       this.swing.t += dt;
       if (!this.swing.done && this.swing.t >= P.windup) {
         this.swing.done = true;
-        this.cooldown = P.attackInterval / g.stats.atkSpeedMult;
+        this.cooldown = g.stats.interval / g.stats.atkSpeedMult;
         this.strike(g, this.swing.angle);
       }
       if (this.swing.t >= P.swingDuration) this.swing = null;
@@ -61,7 +61,7 @@ export class AutoAttackSystem {
   strike(g, angle) {
     const p = g.player, s = g.stats;
     this.strikes++;
-    g.fireVolley(p.x, p.y, angle, 1);
+    g.attackAt(p.x, p.y, angle, 1);
     g.meleeSys.onShot(g, angle);
     if (s.waveEvery > 0 && this.strikes % s.waveEvery === 0) g.fireWave(angle, s.waveDmg);
     if (s.echoEvery > 0 && this.strikes % s.echoEvery === 0) g.addEcho(p.x, p.y, angle);

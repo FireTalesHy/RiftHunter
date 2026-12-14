@@ -6,8 +6,12 @@ import { LevelUpScreen } from './screens/LevelUpScreen.js';
 import { PauseScreen } from './screens/PauseScreen.js';
 import { ResultsScreen } from './screens/ResultsScreen.js';
 import { Hud } from './screens/Hud.js';
+import { SummonScreen } from './screens/SummonScreen.js';
+import { HeroesScreen } from './screens/HeroesScreen.js';
+import { MissionsScreen } from './screens/MissionsScreen.js';
+import { ExpeditionScreen } from './screens/ExpeditionScreen.js';
 
-const SCREENS = { menu: MainMenu, deck: DeckScreen, upgrades: UpgradeScreen };
+const SCREENS = { menu: MainMenu, deck: DeckScreen, upgrades: UpgradeScreen, summon: SummonScreen, heroes: HeroesScreen, missions: MissionsScreen, expedition: ExpeditionScreen };
 
 /** Orchestre les écrans DOM autour de la simulation. */
 export class App {
@@ -22,6 +26,7 @@ export class App {
     game.on('death', (r) => { this.input.reset(); this.setPlaying(false); this.openOverlay(ResultsScreen(this, r)); });
     game.on('boss', ({ name }) => this.flash(`⚠ ${name} approche`));
     game.on('bossDown', () => this.flash('Boss vaincu !'));
+    game.on('revive', () => this.flash('🪶 Le phénix te relève !'));
     game.on('waveStart', ({ round, wave, total, roundTotal }) => this.flash(
       wave === 1 ? `Manche ${round} — ${roundTotal} ennemis\nVague 1/5 : ${total} ennemis` : `Vague ${wave}/5 : ${total} ennemis`, 2200));
     game.on('waveClear', ({ wave }) => this.flash(wave < 5 ? `Vague ${wave} nettoyée — les obstacles bougent` : 'Vague 5 nettoyée — le boss arrive', 2000));
@@ -96,7 +101,7 @@ export class App {
   togglePause() {
     if (this.game.state === 'running') this.pause();
     else if (this.game.state === 'paused') this.resume();
-    else if (this.current === 'deck' || this.current === 'upgrades') this.show('menu');
+    else if (this.current && this.current !== 'menu' && !this.screenRoot.querySelector('.summon-anim')) this.show('menu');
   }
   restartFromPause() {
     if (this.game.state !== 'paused') return;

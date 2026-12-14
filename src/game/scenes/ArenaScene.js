@@ -14,6 +14,9 @@ import { createDrop, spawnDrop, updateDrops } from '../entities/ExperienceOrb.js
 import { ObstacleField } from '../systems/Obstacles.js';
 import { MeleeSystem } from '../systems/MeleeSystem.js';
 import { FX_MANIFEST } from '../render/fxManifest.js';
+import { BIOME_BY_ID } from '../data/biomes.js';
+import { recordRun } from '../systems/Progress.js';
+import { angleDiff } from '../systems/mathutil.js';
 
 const DEG = Math.PI / 180;
 const ORB_RADIUS = 54;
@@ -57,7 +60,9 @@ export class ArenaScene {
     this.time = 0; this.level = 1; this.xp = 0; this.xpNeed = xpForLevel(1);
     this.kills = 0; this.bossKills = 0; this.coins = 0; this.coinsBanked = 0;
     this.ranks = {};
-    this.stats = computeStats(this.ranks, this.save.upgrades);
+    this.biome = BIOME_BY_ID[this.save.biome] || BIOME_BY_ID.cryptes;
+    this.stats = computeStats(this.ranks, this.save.upgrades, this.loadout());
+    this.wavesCleared = 0; this.elitesKilled = 0; this.revived = false;
     this.player = createPlayer(this.stats);
     for (const p of [this.enemies, this.eProj, this.pProj, this.hazards, this.drops, this.particles, this.texts, this.slashes]) p.clear();
     this.orbs = [];
@@ -97,6 +102,15 @@ export class ArenaScene {
   setMove(x, y) { this.input.x = x; this.input.y = y; }
   useSkill() { if (this.state === 'running') this.skillQueued = true; }
 
+  /** Héros choisi, son Éveil et les reliques équipées (depuis la sauvegarde). */
+  loadout() {
+    const sv = this.save, hero = sv.hero || 'veilleur';
+    return {
+      hero, awaken: sv.heroes?.[hero]?.awaken || 0,
+      relics: (sv.equipped || []).filter((id) => id && sv.relics?.[id]).map((id) => ({ id, level: sv.relics[id] })),
+    };
+  }
+
   // ---- usines utilisées par les entités / systèmes ----------------------
   initEnemy(e, type, x, y, scale, elite) { initEnemy(e, type, x, y, scale, elite); }
   initBoss(e, x, y, scale, index, def) { initBoss(e, x, y, scale, index, def); }
@@ -112,7 +126,8 @@ export class ArenaScene {
     if (!s) return;
     s.x = x; s.y = y; s.vx = Math.cos(angle) * speed; s.vy = Math.sin(angle) * speed;
     s.damage = damage; s.r = r; s.life = life; s.source = source; s.color = '#ffb347';
-    s.style = /Sorcier/.test(source) ? 'eorb' : /Liche/.test(source) ? 'egreen' : /Colosse/.test(source) ? 'rock' : /carreau/.test(source) ? 'bolt' : 'ball';
+    s.chill = /glace|givre/i.test(source) ? 1.1 : 0;
+    s.style = /glace|givre/i.test(source) ? 'eice' : /forge|Liane/.test(source) ? 'efire' : /Sorcier/.test(source) ? 'eorb' : /Liche/.test(source) ? 'egreen' : /Colosse/.test(source) ? 'rock' : /carreau/.test(source) ? 'bolt' : 'ball';
   }
 
   fireWave(angle, dmgMult, speed = 360, range = 220, r = 12) {
@@ -122,7 +137,7 @@ export class ArenaScene {
     s.x = p.x; s.y = p.y; s.vx = Math.cos(angle) * speed; s.vy = Math.sin(angle) * speed;
     s.r = r; s.left = range; s.angle = angle; s.hit.length = 0;
     s.kind = 'wave'; s.pierce = 99;
-    s.damage = B.player.damage * this.stats.damageMult * dmgMult;
+    s.damage = this.stats.baseDamage * this.stats.damageMult * dmgMult;
     this.emit('wave', {});
   }
 
@@ -132,12 +147,68 @@ export class ArenaScene {
     const A = B.player.arrow, st = this.stats;
     s.x = x + Math.cos(angle) * 8; s.y = y - 2 + Math.sin(angle) * 8;
     s.vx = Math.cos(angle) * A.speed; s.vy = Math.sin(angle) * A.speed;
-    s.r = A.radius; s.left = B.player.range * st.rangeMult + 70; s.angle = angle; s.hit.length = 0;
+    s.r = A.radius; s.left = st.baseRange * st.rangeMult + 70; s.angle = angle; s.hit.length = 0;
     s.kind = 'arrow'; s.pierce = st.pierce;
     s.px = s.x; s.py = s.y;
     s.bounces = st.bounces; s.rico = st.ricochets; s.homing = st.homing;
     s.fire = st.burnDps > 0; s.volt = st.chain > 0; s.explode = st.explodeR > 0;
-    s.damage = B.player.damage * st.damageMult * dmgMult;
+    s.damage = st.baseDamage * st.damageMult * dmgMult;
+    s.magic = st.weapon === 'staff';
+  }
+
+  /** Attaque de l'arme du héros depuis (x, y) : salve de projectiles ou coup de mêlée. */
+  attackAt(x, y, angle, mult = 1) {
+    if (this.stats.ranged) this.fireVolley(x, y, angle, mult);
+    else this.weaponStrike(x, y, angle, mult);
+  }
+
+  /** Coup de l'arme de mêlée (lame, marteau, lance, faux). */
+  weaponStrike(x, y, angle, mult = 1) {
+    const st = this.stats, w = st.weapon, R = st.baseRange * st.rangeMult, extra = Math.max(0, st.arrows - 1);
+    const live = this.enemies.items.filter((e) => !e.dead);
+    const inCone = (half) => live.filter((e) => {
+      const d = Math.hypot(e.x - x, e.y - y);
+      return d < R + e.r && (d < e.r + 6 || Math.abs(angleDiff(Math.atan2(e.y - y, e.x - x), angle)) < half + Math.asin(Math.min(1, e.r / Math.max(d, e.r))));
+    }).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+    let targets = [];
+    if (w === 'blade') {
+      targets = inCone(1.15).slice(0, 3 + extra * 2);
+      this.addSlash(x, y, angle, R, 1.15, '#ffe066');
+      this.addFx('dagger_hit', x + Math.cos(angle) * R * 0.55, y + Math.sin(angle) * R * 0.55, { angle, scale: R / 30 });
+    } else if (w === 'scythe') {
+      targets = inCone(1.4);
+      this.addSlash(x, y, angle, R, 1.4, '#ff5ad1');
+      this.addFx('reap', x, y, { angle, scale: R / 150 });
+    } else if (w === 'spear') {
+      targets = live.filter((e) => {
+        const dx = e.x - x, dy = e.y - y, along = dx * Math.cos(angle) + dy * Math.sin(angle);
+        return along > -e.r && along < R + e.r && Math.abs(-dx * Math.sin(angle) + dy * Math.cos(angle)) < 10 + e.r + extra * 8;
+      });
+      this.addFx('thrust', x, y - 2, { angle, scale: R / 140 });
+    } else if (w === 'hammer') {
+      const near = inCone(0.9)[0];
+      const cx = near ? near.x : x + Math.cos(angle) * R * 0.7, cy = near ? near.y : y + Math.sin(angle) * R * 0.7;
+      const AR = 54 + extra * 14;
+      targets = live.filter((e) => Math.hypot(e.x - cx, e.y - cy) < AR + e.r);
+      this.addFx('hammer', cx, cy, { scale: AR / 80 });
+      this.addRing(cx, cy, AR, '#ffb347');
+      this.shake(4);
+    }
+    for (const e of targets) this.weaponHit(e, mult, Math.atan2(e.y - y, e.x - x) || angle, w === 'hammer' ? 1.6 : 1);
+    this.emit(w === 'hammer' ? 'hammer' : 'shoot', {});
+  }
+
+  /** Impact d'une arme de mêlée : critique, effets élémentaires, vol de vie. */
+  weaponHit(e, mult, angle, knock = 1) {
+    if (e.dead) return;
+    const st = this.stats;
+    const crit = st.critChance > 0 && this.rng() < st.critChance;
+    const dmg = st.baseDamage * st.damageMult * st.meleeMult * mult * (crit ? B.player.critMult : 1);
+    this.damageEnemy(e, dmg, { crit, angle, knock, effects: true, source: 'arrow', color: '#ffe9a8' });
+    if (crit) this.addFx('crit', e.x, e.y + 6, { angle });
+    if (st.chain > 0) this.chainLightning(e, dmg * Math.max(0.4, st.chainDmg), st.chain);
+    if (st.explodeR > 0) this.explode(e.x, e.y, st.explodeR, dmg * st.explodeDmg, e);
+    if (st.lifesteal > 0) this.heal(st.lifesteal, false);
   }
 
   /** Une salve complète : éventail de flèches vers `angle`, plus les flèches des directions bonus. */
@@ -167,6 +238,9 @@ export class ArenaScene {
     this.fx.push({ name, x, y, t: 0, life: m.n / m.fps, angle: o.angle || 0, scale: o.scale || 1, scaleY: o.scaleY || 1 });
   }
 
+  /** Ralentit le héros (givre). */
+  chill(sec) { this.player.chillUntil = Math.max(this.player.chillUntil || 0, this.time + sec); }
+
   shake(v) { if (!this.reduced) this.cam.shake = Math.max(this.cam.shake, v); }
   screenFlash(color, dur) { if (!this.reduced) this.flashFx = { color, t: 0, dur }; }
 
@@ -177,7 +251,7 @@ export class ArenaScene {
     s.x = x; s.y = y; s.vx = Math.cos(angle) * 420; s.vy = Math.sin(angle) * 420;
     s.r = 7; s.left = 300; s.angle = angle; s.hit.length = 0;
     s.kind = 'dagger'; s.pierce = 99;
-    s.damage = B.player.damage * this.stats.damageMult * this.stats.meleeMult * dmgMult;
+    s.damage = this.stats.baseDamage * this.stats.damageMult * this.stats.meleeMult * dmgMult;
   }
 
   addBolt(points) { if (this.bolts.length < 30) this.bolts.push({ pts: points, t: 0, seed: Math.floor(this.rng() * 1000) }); }
@@ -237,7 +311,7 @@ export class ArenaScene {
     const s = this.stats;
     for (const e of targets) {
       const crit = s.critChance > 0 && this.rng() < s.critChance;
-      const dmg = B.player.damage * s.damageMult * mult * (crit ? B.player.critMult : 1);
+      const dmg = s.baseDamage * s.damageMult * mult * (crit ? B.player.critMult : 1);
       this.damageEnemy(e, dmg, { crit, angle: Math.atan2(e.y - this.player.y, e.x - this.player.x) || angle, knock: knock ? 1 : 0.5, effects: true, source: 'arrow' });
     }
   }
@@ -263,11 +337,11 @@ export class ArenaScene {
       }
       if (s.burnDps > 0 && opts.source === 'arrow') {
         e.burnUntil = this.time + 3;
-        e.burnDps = Math.max(e.burnDps, B.player.damage * s.damageMult * s.burnDps);
+        e.burnDps = Math.max(e.burnDps, s.baseDamage * s.damageMult * s.burnDps);
       }
       if (s.bleedDps > 0) {
         e.bleedUntil = this.time + 3;
-        e.bleedDps = B.player.damage * s.damageMult * s.bleedDps;
+        e.bleedDps = s.baseDamage * s.damageMult * s.bleedDps;
       }
     }
     if (!opts.dot) this.emit('hit', { crit: !!opts.crit });
@@ -279,6 +353,8 @@ export class ArenaScene {
     e.dead = true;
     this.kills++;
     this.spawner.onKill(e);
+    if (e.elite) this.elitesKilled++;
+    if (e.def.deathBlast) { const d = e.def.deathBlast; this.addHazard({ kind: 'circle', x: e.x, y: e.y, r: d.radius, delay: d.delay, damage: d.damage * e.dmgMult, source: `${e.def.name} — ${d.name}` }); }
     if (e.def.split && !e.exploded) { // la gelée se divise
       this.addFx('poof', e.x, e.y + 8);
       for (let i = 0; i < e.def.split.count; i++) {
@@ -351,6 +427,12 @@ export class ArenaScene {
     this.text(p.x, p.y - 14, `-${dmg}`, '#ff5a5a', true);
     this.burst(p.x, p.y, '#ff5a5a', 8, 110);
     this.emit('hurt', { dmg, source });
+    if (p.hp <= 0 && this.stats.revive > 0 && !this.revived) { // Plume de phénix
+      this.revived = true; p.hp = Math.round(p.maxHp * 0.5); p.invuln = 2;
+      this.addFx('mythic', p.x, p.y + 6, { essential: true }); this.screenFlash('#ffb347', 0.5);
+      this.text(p.x, p.y - 24, 'RÉSURRECTION', '#ffb347', true);
+      this.emit('revive', {});
+    }
     if (p.hp <= 0) { p.hp = 0; this.endRun('death'); }
     return true;
   }
@@ -375,7 +457,7 @@ export class ArenaScene {
     const meta = this.pending.shift();
     this.choiceMeta = meta;
     this.choices = drawChoices(
-      { ranks: this.ranks, level: this.level, save: this.save, favorites: this.save.favorites },
+      { ranks: this.ranks, level: this.level, save: this.save, favorites: this.save.favorites, weapon: this.stats.weapon },
       this.rng,
       { minRarity: meta.minRarity },
     );
@@ -386,7 +468,7 @@ export class ArenaScene {
   }
 
   recomputeStats() {
-    const next = computeStats(this.ranks, this.save.upgrades);
+    const next = computeStats(this.ranks, this.save.upgrades, this.loadout());
     const p = this.player;
     const diff = next.maxHp - p.maxHp;
     p.maxHp = next.maxHp;
@@ -443,6 +525,10 @@ export class ArenaScene {
       score, cause: reason === 'death' ? this.lastHit : null,
       newBestTime: this.time > sv.bestTime, newBestLevel: this.level > sv.bestLevel, newBestScore: score > sv.bestScore,
     };
+    const crystals = Math.floor((this.wavesCleared * 5 + this.bossKills * 40 + Math.floor(this.kills / 20)) * this.biome.mult * this.stats.crystalMult);
+    sv.crystals = (sv.crystals || 0) + crystals;
+    Object.assign(this.result, { crystals, wavesCleared: this.wavesCleared, elites: this.elitesKilled, biome: this.biome.id, hero: this.stats.hero });
+    if (sv.stats) recordRun(sv, this.result, this.biome.id);
     sv.bestTime = Math.max(sv.bestTime, this.time);
     sv.bestLevel = Math.max(sv.bestLevel, this.level);
     sv.bestScore = Math.max(sv.bestScore, score);
@@ -472,8 +558,9 @@ export class ArenaScene {
     if (p.moving) {
       const l = Math.hypot(ix, iy);
       ix /= l; iy /= l;
-      p.x += ix * this.stats.speed * dt;
-      p.y += iy * this.stats.speed * dt;
+      const chill = this.time < p.chillUntil ? 0.6 : 1;
+      p.x += ix * this.stats.speed * chill * dt;
+      p.y += iy * this.stats.speed * chill * dt;
       p.facing = Math.atan2(iy, ix);
     }
     this.obstacles.update(dt);
@@ -558,14 +645,14 @@ export class ArenaScene {
       q.t -= dt;
       if (q.t > 0) continue;
       this.queued.splice(i, 1);
-      this.fireVolley(this.player.x, this.player.y, q.angle, 1);
+      this.attackAt(this.player.x, this.player.y, q.angle, 1);
     }
     for (let i = this.echoes.length - 1; i >= 0; i--) {
       const ec = this.echoes[i];
       ec.t -= dt;
       if (ec.t > 0) continue;
       this.echoes.splice(i, 1);
-      this.fireVolley(ec.x, ec.y, ec.angle, 0.7);
+      this.attackAt(ec.x, ec.y, ec.angle, 0.7);
     }
   }
 

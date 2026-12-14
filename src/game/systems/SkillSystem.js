@@ -1,9 +1,14 @@
 import { BALANCE as B } from '../config/balance.js';
 import { CARDS, CARD_BY_ID, RARITIES, isUnlocked } from '../data/cards.js';
 import { UPGRADE_BY_ID } from '../data/upgrades.js';
+import { HERO_BY_ID, RANGED, awakenStats } from '../data/heroes.js';
+import { RELIC_BY_ID } from '../data/relics.js';
 
-/** Statistiques dérivées du héros à partir des rangs de cartes et des améliorations permanentes. */
-export function computeStats(ranks = {}, perm = {}) {
+/**
+ * Statistiques du héros : héros choisi (+ Éveil), reliques équipées, rangs de cartes et améliorations permanentes.
+ * loadout : { hero, awaken, relics: [{ id, level }] }
+ */
+export function computeStats(ranks = {}, perm = {}, loadout = {}) {
   const sum = {};
   const acc = (o) => { for (const k in o) sum[k] = (sum[k] || 0) + o[k]; };
   for (const id in ranks) {
@@ -14,9 +19,17 @@ export function computeStats(ranks = {}, perm = {}) {
     const u = UPGRADE_BY_ID[id];
     if (u && perm[id] > 0) acc(u.stats(perm[id]));
   }
+  const hero = HERO_BY_ID[loadout.hero] || HERO_BY_ID.veilleur;
+  acc(hero.passive.stats);
+  acc(awakenStats(loadout.awaken || 0));
+  for (const r of loadout.relics || []) { const d = RELIC_BY_ID[r.id]; if (d) acc(d.stats(r.level || 1)); }
   const g = (k) => sum[k] || 0;
   const P = B.player;
+  const H = hero.base;
   return {
+    hero: hero.id, weapon: hero.weapon, ranged: RANGED.has(hero.weapon),
+    baseDamage: H.damage, interval: H.interval, baseRange: H.range,
+    lifesteal: g('lifesteal'), revive: g('revive'), crystalMult: 1 + g('crystalAdd'),
     damageMult: 1 + g('dmgAdd'),
     atkSpeedMult: Math.min(3, 1 + g('atkAdd')),
     rangeMult: 1 + g('rangeAdd'),
@@ -45,8 +58,8 @@ export function computeStats(ranks = {}, perm = {}) {
     slowChance: g('slowChance'),
     slowAmt: g('slowAmt'),
     dmgReduce: Math.max(-0.5, Math.min(0.6, g('reduceAdd'))),
-    maxHp: Math.max(30, P.hp + g('hpAdd')),
-    speed: P.speed * (1 + g('speedAdd')),
+    maxHp: Math.max(30, Math.round(H.hp * (1 + g('hpPct')) + g('hpAdd'))),
+    speed: H.speed * (1 + g('speedAdd')),
     orbCount: g('orbCount'),
     orbDmg: g('orbDmg'),
     orbSpeed: g('orbSpeed'),
@@ -70,6 +83,7 @@ export function eligibleCards(ctx, minRarity = 'commune') {
     if (RARITIES[c.rarity].order < minOrder) return false;
     if (c.requires && !c.requires.every((id) => (ranks[id] || 0) > 0)) return false;
     if (c.excludes && c.excludes.some((id) => (ranks[id] || 0) > 0)) return false;
+    if (c.ranged && ctx.weapon && !RANGED.has(ctx.weapon)) return false; // cartes de flèches : héros à distance
     return true;
   });
 }

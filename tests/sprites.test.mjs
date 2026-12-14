@@ -14,7 +14,13 @@ test('chaque sprite est rectangulaire et n\'utilise que des couleurs de la palet
   }
 });
 
-test('chaque ennemi et le boss ont un sprite', () => {
-  for (const e of [...Object.values(ENEMIES), ...Object.values(BOSSES)]) assert.ok(SPRITE_DEFS[e.sprite], e.id);
+import { readFileSync, existsSync } from 'node:fs';
+import { HEROES } from '../src/game/data/heroes.js';
+test('chaque ennemi, boss et héros a un sprite HD (ou de secours)', () => {
+  const man = JSON.parse(readFileSync(new URL('../assets/sprites/manifest.json', import.meta.url)));
+  for (const e of [...Object.values(ENEMIES), ...Object.values(BOSSES), ...HEROES]) {
+    assert.ok(man[e.sprite] || SPRITE_DEFS[e.sprite], e.id);
+    if (man[e.sprite]) assert.ok(existsSync(new URL(`../assets/sprites/${man[e.sprite].file}`, import.meta.url)), man[e.sprite].file);
+  }
   for (const n of ['player', 'gem', 'coin', 'heart']) assert.ok(SPRITE_DEFS[n]);
 });

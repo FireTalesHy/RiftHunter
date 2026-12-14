@@ -66,7 +66,6 @@ export async function loadOverrides(sprites, base = './assets/sprites/') {
   } catch { return 0; }
   let n = 0;
   await Promise.all(Object.entries(manifest).map(([name, v]) => new Promise((res) => {
-    if (!SPRITE_DEFS[name]) return res();
     const file = typeof v === 'string' ? v : v.file;
     const unit = typeof v === 'object' && v.unit ? v.unit : ART_UNIT;
     const img = new Image();
@@ -89,34 +88,41 @@ export async function loadOverrides(sprites, base = './assets/sprites/') {
   return n;
 }
 
-/** Dalles du sol (32x32 pixels d'art), quelques variantes fissurées / runiques. */
-export function buildFloorTiles(count = 6) {
+/** Dalles du sol HD (64×64 pixels = 64 unités monde) aux couleurs du biome : pavés biseautés, fissures, veines lumineuses. */
+export function buildFloorTiles(pal = {}, count = 10) {
+  const P = { base: '#15151f', a: '#1b1b2a', b: '#10101a', joint: '#0a0a12', hi: '#22223a', crack: '#07070d', vein: '#2b2e5a', glow: '#6a4ad0', ...pal };
   const rng = createRng(1337);
   const tiles = [];
   for (let t = 0; t < count; t++) {
-    const [c, x] = mk(32, 32);
-    x.fillStyle = '#15151f'; x.fillRect(0, 0, 32, 32);
-    for (let i = 0; i < 70; i++) { // grain de pierre
-      x.fillStyle = rng() < 0.5 ? '#191927' : '#11111a';
-      x.fillRect(Math.floor(rng() * 32), Math.floor(rng() * 32), 1 + Math.floor(rng() * 3), 1);
+    const [c, x] = mk(64, 64);
+    x.fillStyle = P.base; x.fillRect(0, 0, 64, 64);
+    // quatre pavés de 32 px légèrement décalés
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+      const ox = i * 32, oy = j * 32;
+      x.fillStyle = rng() < 0.3 ? P.a : P.base; x.fillRect(ox + 1, oy + 1, 30, 30);
+      for (let k = 0; k < 40; k++) { // grain
+        x.fillStyle = rng() < 0.5 ? P.a : P.b;
+        x.fillRect(ox + 2 + Math.floor(rng() * 28), oy + 2 + Math.floor(rng() * 28), 1 + Math.floor(rng() * 2), 1);
+      }
+      x.fillStyle = P.hi; x.fillRect(ox + 1, oy + 1, 30, 1); x.fillRect(ox + 1, oy + 1, 1, 30); // biseau éclairé
+      x.fillStyle = P.b; x.fillRect(ox + 1, oy + 30, 30, 1); x.fillRect(ox + 30, oy + 1, 1, 30);
+      x.fillStyle = P.joint; x.fillRect(ox, oy, 32, 1); x.fillRect(ox, oy, 1, 32);
     }
-    x.fillStyle = '#0b0b12'; // joints
-    x.fillRect(0, 0, 32, 1); x.fillRect(0, 0, 1, 32);
-    x.fillStyle = '#1d1d2e'; x.fillRect(1, 1, 31, 1); x.fillRect(1, 1, 1, 31);
-    if (t >= 2) { // fissures
-      let cx = 4 + Math.floor(rng() * 24), cy = 2 + Math.floor(rng() * 6);
-      x.fillStyle = '#08080e';
-      for (let i = 0; i < 18; i++) {
-        x.fillRect(cx, cy, 1, 1);
+    if (t === 4 || t === 7) { // fissure (lumineuse selon le biome)
+      let cx = 6 + Math.floor(rng() * 52), cy = 2 + Math.floor(rng() * 10);
+      for (let i = 0; i < 34; i++) {
+        x.fillStyle = P.crack; x.fillRect(cx, cy, 1, 1);
+        if (i % 3 === 0) { x.globalAlpha = 0.18; x.fillStyle = P.glow; x.fillRect(cx - 1, cy, 3, 1); x.globalAlpha = 1; }
         cx += Math.floor(rng() * 3) - 1; cy += 1;
-        if (cx < 1 || cx > 30 || cy > 30) break;
+        if (cx < 1 || cx > 62 || cy > 62) break;
       }
     }
-    if (t >= 4) { // rune froide
-      x.fillStyle = '#2b2e5a';
-      const px = 10 + Math.floor(rng() * 6), py = 10 + Math.floor(rng() * 6);
-      x.fillRect(px, py, 1, 7); x.fillRect(px - 2, py + 3, 5, 1); x.fillRect(px + 1, py + 1, 2, 1);
-      x.fillStyle = '#3c4180'; x.fillRect(px, py + 3, 1, 1);
+    if (t === 9) { // rune gravée
+      const px = 20 + Math.floor(rng() * 20), py = 20 + Math.floor(rng() * 20);
+      x.globalAlpha = 0.8; x.fillStyle = P.vein;
+      x.fillRect(px, py, 9, 1); x.fillRect(px + 4, py - 4, 1, 9); x.fillRect(px + 1, py - 3, 1, 1); x.fillRect(px + 7, py + 3, 1, 1);
+      x.globalAlpha = 0.25; x.fillStyle = P.glow; x.fillRect(px - 1, py - 5, 11, 11);
+      x.globalAlpha = 1;
     }
     tiles.push(c);
   }

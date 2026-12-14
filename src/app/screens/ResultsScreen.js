@@ -1,4 +1,5 @@
 import { h, fmtTime } from '../dom.js';
+import { claimableCount } from '../../game/systems/Progress.js';
 
 export function ResultsScreen(app, r) {
   const tag = (on) => (on ? h('span', { class: 'record', text: 'NOUVEAU RECORD' }) : null);
@@ -13,9 +14,11 @@ export function ResultsScreen(app, r) {
       row('Ennemis vaincus', String(r.kills)),
       row('Boss vaincus', String(r.bossKills)),
       row('Score', String(r.score), r.newBestScore),
+      h('div', { class: 'res-crystals' }, h('span', { text: 'Cristaux gagnés' }), h('strong', { text: `+${r.crystals || 0} 💎` })),
       row('Pièces gagnées', `🪙 ${r.coinsEarned}`),
       h('p', { class: 'hint', text: `dont ${r.bonus} de bonus de survie` })),
     h('div', { class: 'menu-buttons' },
       h('button', { class: 'btn primary big', id: 'btn-again', onclick: () => app.startRun() }, 'Recommencer'),
-      h('button', { class: 'btn', id: 'btn-menu', onclick: () => app.show('menu') }, 'Menu')));
+      h('button', { class: 'btn', id: 'btn-menu', onclick: () => app.show('menu') }, 'Menu'),
+      claimableCount(app.save) ? h('button', { class: 'btn', onclick: () => app.show('missions') }, `📜 Récompenses (${claimableCount(app.save)})`) : null));
 }

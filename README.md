@@ -17,13 +17,16 @@ Le Veilleur se déplace pour esquiver ; **dès qu'il s'immobilise, il tire seul 
 | Pause | bouton en haut à droite | Échap |
 
 ## Contenu
-- **Manches de 5 vagues, puis un boss.** Chaque vague a un nombre d'ennemis fixe, annoncé à l'écran et suivi par le compteur en haut à droite (apparus, restants, total de la manche). La vague suivante ne commence qu'une fois la précédente vaincue.
-- **Obstacles mobiles** : des blocs de pierre bloquent le héros, les ennemis et les tirs. Ils changent de disposition entre chaque vague (Ruines, Couloirs coulissants, Anneau tournant, Croix pulsante, Étau) et bougent pendant la vague. Les spectres les traversent.
-- **3 boss en rotation** : Gardien du Rift (charge, balayage, pluie), Liche du Rift (spirale de projectiles, invocation de spectres, nova), Colosse de pierre (séisme, salve de pierres, charge).
-- **11 ennemis** : Charognard, Traqueur, Arbalétrier, Brute, Sorcier fendu, Bombe rampante (explose), Chargeur cornu (charge en ligne), Gelée scindeuse (se divise), Chaman d'os (soigne), Spectre (traverse les obstacles).
-- **32 cartes à rangs** : flèches (enflammées, électriques, rebondissantes, ricochets, explosives, chercheuses…) et **corps à corps** qui agit tout seul autour du héros (Dagues tournoyantes, Griffes d'ombre, Estoc fulgurant, Tourbillon d'acier, Marteau sismique, Danse des lames, Faux du néant, Nova de lames).
-- **6 raretés** : commune, rare, épique, légendaire, plus deux spéciales : **Mythique** (très rare, cadre arc-en-ciel animé, effets plein écran) et **Maudite** (gros bonus avec un prix à payer : moins de PV ou plus de dégâts reçus).
-- Gros impacts : gel d'impact (hit-stop), tremblement, éclair plein écran, exécution des ennemis affaiblis ; **deck favori** (5 max, tirage ~60/40), pièces et améliorations permanentes, sauvegarde `localStorage`, sons, mode effets réduits, PWA hors ligne.
+- **6 héros jouables**, chacun avec son arme et son talent : le Veilleur (arc, 3★), Kaëlis (lame, 4★), Nyra (bâton magique à tête chercheuse, 4★), Brann (marteau de zone, 4★), Séraphine (lance, 5★), Vex (faux, vol de vie, 5★). Les doublons donnent de l'**Éveil** (jusqu'à 6, +8 % dégâts et PV par niveau).
+- **Invocation façon gacha** : bannière vedette (héros 5★ qui change chaque semaine, 4★ mis en avant chaque jour, 50/50 puis garanti) et bannière permanente. Tirages ×1 (100 💎) et ×10, 5★ 1,5 % avec pitié douce dès 55 et garantie au 70e, 4★ ou mieux tous les 10. Animation d'invocation (portail, étoile filante de la couleur de la rareté, cartes révélées). **Aucun achat réel** : les cristaux se gagnent en jouant.
+- **13 reliques** (3★ à 5★) à équiper sur 2 emplacements : dégâts, PV, cadence, brûlure, éclair, projectile supplémentaire, résurrection…
+- **4 biomes** à débloquer (Cryptes du Rift, Glacier d'Ombre, Forge infernale, Jardin putride) avec leur sol, leurs obstacles, leurs ennemis, leurs boss et une difficulté croissante (et plus de cristaux).
+- **Missions quotidiennes** (3 par jour), **20 succès**, **calendrier de connexion** sur 7 jours.
+- **Manches de 5 vagues, puis un boss**, avec compteur exact et obstacles qui changent de place à chaque vague.
+- **6 boss** : Gardien du Rift, Liche du Rift, Colosse de pierre, Reine de givre, Seigneur de la forge, Mère-racine.
+- **17 ennemis**, dont Loup de givre (ralentit), Élémentaire de glace, Diablotin de lave (flaques de lave), Golem de magma (explose), Spore (nuage toxique), Liane carnivore (tourelle).
+- **32 cartes** de flèches, d'éléments et de corps à corps, 6 raretés dont Mythique et Maudite ; les cartes de trajectoire de flèches ne sont proposées qu'aux héros à distance.
+- Sauvegarde `localStorage` (version 2, les anciennes sauvegardes sont migrées), sons, mode effets réduits, PWA hors ligne.
 
 ## Effets visuels (pixelfx)
 Les effets des nouvelles cartes, des portails d'apparition et des boss viennent de [pixelfx](https://github.com/patch-gg/pixelfx) (licence MIT, voir `assets/fx/LICENSE-pixelfx.txt`) : boule de feu, flamme, éclair, impacts, explosion, portail, etc. Ils sont précalculés en bandes de sprites à l'échelle du pixel art du jeu (`assets/fx/`, `src/game/render/fxManifest.js`).
@@ -39,10 +42,11 @@ PIXELFX=/tmp/pixelfx python3 tools/fx/bake.py
 - `src/game/data/` : cartes, ennemis et boss, composition des vagues (`waves.js`), dispositions d'obstacles (`layouts.js`), améliorations permanentes.
 - `src/game/systems/` : attaque automatique, tirage des cartes, directeur de difficulté, apparitions, sauvegarde, audio, entrées.
 - `src/game/scenes/ArenaScene.js` : simulation du combat (sans DOM, testable). `src/game/render/` : rendu canvas pixel art.
-- `src/app/` : écrans (menu, deck, améliorations, choix de carte, pause, résultats, HUD).
+- `src/app/` : écrans (accueil, invocation, héros et reliques, missions, expédition, deck, améliorations, choix de carte, pause, résultats, HUD) ; `styles/gacha.css` pour le style des menus.
+- `src/game/data/heroes.js`, `relics.js`, `biomes.js`, `meta.js` (bannières, taux, missions, succès) ; `src/game/systems/Gacha.js` et `Progress.js`.
 
 ## Graphismes
-- **Héros, monstres et boss** : sprites ombrés à 4 images d'animation, générés par `tools/sprites/gen.py` (formes éclairées, contour, reflets, yeux lumineux) dans `assets/sprites/hd-*.png`. Relancer `python3 tools/sprites/gen.py` après modification. L'arc du héros est dessiné en code (`drawBow` dans `Renderer.js`).
+- **Héros, monstres et boss** : sprites HD (double résolution) ombrés à 4 images d'animation, générés par `tools/sprites/gen.py` (formes éclairées, contour, reflets, yeux lumineux) dans `assets/sprites/hd-*.png`. Sols HD propres à chaque biome, caméra rapprochée. Relancer `python3 tools/sprites/gen.py` après modification. L'arc du héros est dessiné en code (`drawBow` dans `Renderer.js`).
 - **Effets** : impacts, morts, montée de niveau, soins, pièces, coups reçus, ondes de choc, orbes, projectiles ennemis… tous issus de pixelfx (voir plus haut).
 
 ## Remplacer les sprites
@@ -59,6 +63,7 @@ Noms disponibles : `player`, `charognard`, `traqueur`, `arbaletrier`, `brute`, `
 `unit` = unités monde par pixel du PNG (défaut 2 ; le héros fait ~24 unités de haut, le boss ~48). Les sprites regardent **vers la droite** (retournés automatiquement). Les PNG sont centrés sur l'entité.
 
 ## Tests
+- `python3 tests/e2e/gacha.py` : parcours invocation, héros, biome, missions dans un vrai navigateur.
 - `npm test` : tests Node (tirage des cartes, sauvegarde, difficulté, simulation : attaque à l'arrêt, montée de niveau, boss, récompenses sans doublon…).
 - `python3 tests/e2e/smoke.py [dossier_captures]` : parcours complet dans Chrome headless (Playwright) avec captures d'écran.
 

@@ -45,12 +45,24 @@ RAMPS = {
     'fire': ['#5a1208', '#a8300c', '#e86a14', '#ffb02e', '#ffe680', '#ffffff'],
     'green_fire': ['#0a3a14', '#147a24', '#2cc03a', '#80ff70', '#e0ffd0'],
     'violet_glow': ['#3a1070', '#6a28c0', '#a060ff', '#d0b0ff', '#ffffff'],
+    'ice': ['#0c2440', '#164070', '#2668a8', '#4a9ad8', '#8ccaf0', '#d0f0ff', '#ffffff'],
+    'lavarock': ['#140a08', '#2a1410', '#422018', '#5e3020', '#7c4430'],
+    'leaf': ['#0a1e0c', '#123a16', '#1e5c20', '#2f8a2c', '#52b840', '#9ae070'],
+    'petal': ['#3a0a2a', '#6a1a4a', '#a8306e', '#e05a98', '#ff9ac8', '#ffd8ea'],
+    'white': ['#3a3e50', '#6a7088', '#a0a8c0', '#d0d8e8', '#f4f8ff', '#ffffff'],
+    'hair': ['#5a3a08', '#946414', '#c89428', '#f0c84a', '#fff0a0'],
+    'beard': ['#3a1406', '#6e2a0c', '#a84a18', '#d87830', '#f0a860'],
+    'pink_glow': ['#5a0a3a', '#a8186e', '#ff5ad1', '#ffb0ea', '#ffffff'],
 }
 RAMPS = {k: [hx(c) for c in v] for k, v in RAMPS.items()}
 
 
 class Canvas:
+    K = 2  # facteur de détail : coordonnées logiques x K pixels réels
+
     def __init__(self, w, h):
+        self.k = Canvas.K
+        w, h = w * self.k, h * self.k
         self.w, self.h = w, h
         self.px = [[None] * w for _ in range(h)]  # (rgba, mat, flat) ou None
         self.glow = []
@@ -74,6 +86,7 @@ class Canvas:
         return ramp[i]
 
     def ellipse(self, cx, cy, rx, ry, ramp, bias=0.0, mat=None, dither=True, flat=None):
+        k = self.k; cx, cy, rx, ry = cx * k, cy * k, rx * k, ry * k
         R = RAMPS[ramp]
         mat = mat or ramp
         for y in range(int(cy - ry - 1), int(cy + ry + 2)):
@@ -91,6 +104,7 @@ class Canvas:
 
     def poly(self, pts, ramp, bias=0.0, mat=None, grad=(0.0, 1.0)):
         """Polygone éclairé en dégradé vertical (haut clair, bas sombre) + biais latéral."""
+        pts = [(x * self.k, y * self.k) for x, y in pts]
         R = RAMPS[ramp]
         mat = mat or ramp
         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
@@ -105,6 +119,7 @@ class Canvas:
                 self.put(x, y, self._shade(R, lam, x, y), mat)
 
     def line(self, x0, y0, x1, y1, ramp, w=1.0, bias=0.0, mat=None):
+        k = self.k; x0, y0, x1, y1, w = x0 * k, y0 * k, x1 * k, y1 * k, w * k
         R = RAMPS[ramp]
         mat = mat or ramp
         L = max(1, int(math.hypot(x1 - x0, y1 - y0) * 2))
@@ -119,17 +134,26 @@ class Canvas:
                         self.put(xx, yy, self._shade(R, lam, xx, yy, False), mat)
 
     def dot(self, x, y, ramp, idx=-1, glow=False, outline=False):
-        self.put(x, y, RAMPS[ramp][idx], 'glow' if glow else ramp, outline)
+        k = self.k
+        for dy in range(k):
+            for dx in range(k):
+                self.put(int(x * k) + dx, int(y * k) + dy, RAMPS[ramp][idx], 'glow' if glow else ramp, outline)
         if glow:
-            self.glow.append((int(x), int(y), RAMPS[ramp][max(0, len(RAMPS[ramp]) - 3)]))
+            self.glow.append((int(x * k), int(y * k), RAMPS[ramp][max(0, len(RAMPS[ramp]) - 3)]))
 
     def eye(self, x, y, ramp='fire', big=False):
         """Œil lumineux : pixel blanc, halo coloré."""
         R = RAMPS[ramp]
-        self.put(x, y, R[-1], 'glow', False)
+        k = self.k
+        X, Y = int(x * k), int(y * k)
+        for dy in range(k):
+            for dx in range(k):
+                self.put(X + dx, Y + dy, R[-1] if (dx, dy) == (0, 0) else R[-2], 'glow', False)
         if big:
-            self.put(x + 1, y, R[-2], 'glow', False)
-        self.glow.append((int(x), int(y), R[len(R) // 2]))
+            for dy in range(k):
+                self.put(X + k, Y + dy, R[-3], 'glow', False)
+        for dx, dy in ((-1, 0), (k, 0), (0, -1), (0, k)):
+            self.glow.append((X + dx, Y + dy, R[len(R) // 2]))
 
     # -- rendu ------------------------------------------------------------
     def image(self, outline=RAMPS['ink'][0]):

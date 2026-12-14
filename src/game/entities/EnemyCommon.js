@@ -60,6 +60,6 @@ export function touchPlayer(e, g, source) {
   if (e.contact > 0 && e.ccd <= 0 && Math.hypot(p.x - e.x, p.y - e.y) < e.r + p.r + 1) {
     e.ccd = 0.8;
     e.atk = 0.15;
-    g.hurtPlayer(e.contact, source);
+    if (g.hurtPlayer(e.contact, source) && e.def.chill) g.chill(e.def.chill);
   }
 }
