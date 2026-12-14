@@ -9,6 +9,7 @@ export function ResultsScreen(app, r) {
     h('div', { class: 'res-card' },
       row('Durée', fmtTime(r.time), r.newBestTime),
       row('Niveau atteint', String(r.level), r.newBestLevel),
+      row('Manche atteinte', r.round ? `${r.round} (vague ${Math.max(1, r.wave)}/5)` : '—'),
       row('Ennemis vaincus', String(r.kills)),
       row('Boss vaincus', String(r.bossKills)),
       row('Score', String(r.score), r.newBestScore),

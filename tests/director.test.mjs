@@ -1,31 +1,56 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { enemyScale, spawnInterval, groupSize, phaseAt, enemyWeights, bossTime, pickEnemyType } from '../src/game/systems/DifficultyDirector.js';
+import { roundScale, waveSize, waveWeights, composeWave, eliteCount, bossDef } from '../src/game/systems/DifficultyDirector.js';
 import { createRng } from '../src/game/systems/mathutil.js';
+import { BALANCE as B } from '../src/game/config/balance.js';
+import { LAYOUTS, BOSS_LAYOUT, OBSTACLE_COUNT } from '../src/game/data/layouts.js';
 
-test('la difficulté augmente progressivement, sans à-coup', () => {
-  let prev = enemyScale(0), prevI = spawnInterval(0);
-  for (let t = 1; t <= 1800; t++) {
-    const s = enemyScale(t), i = spawnInterval(t);
-    assert.ok(s.hp >= prev.hp && s.dmg >= prev.dmg && s.speed >= prev.speed);
-    assert.ok(s.hp - prev.hp < 0.01, 'pas de saut brutal');
-    assert.ok(i <= prevI);
-    prev = s; prevI = i;
+test('la difficulté augmente avec la manche et la vague', () => {
+  let prev = roundScale(1, 1);
+  for (let r = 1; r <= 6; r++) for (let w = 1; w <= 5; w++) {
+    const s = roundScale(r, w);
+    assert.ok(s.hp >= prev.hp - 0.25 || w === 1, 'progression');
+    prev = s;
   }
-  assert.ok(groupSize(900) > groupSize(0));
+  assert.ok(roundScale(3, 1).hp > roundScale(1, 5).hp);
+  assert.ok(waveSize(1, 5) > waveSize(1, 1));
+  assert.ok(waveSize(2, 1) > waveSize(1, 1));
 });
 
-test('phases et types d\'ennemis conformes au cahier', () => {
-  assert.deepEqual([0, 119, 120, 299, 300, 479, 480, 719, 720].map(phaseAt), [0, 0, 1, 1, 2, 2, 3, 3, 4]);
-  const w0 = enemyWeights(60);
-  assert.ok(!w0.traqueur && !w0.arbaletrier && !w0.sorcier);
-  assert.ok(enemyWeights(150).traqueur > 0 && enemyWeights(150).arbaletrier > 0);
-  assert.ok(enemyWeights(400).sorcier > 0);
-  const rng = createRng(2);
-  for (let i = 0; i < 200; i++) assert.ok(pickEnemyType(30, rng) === 'charognard');
+test('composition exacte : le nombre annoncé est le nombre produit', () => {
+  const rng = createRng(4);
+  for (let r = 1; r <= 4; r++) for (let w = 1; w <= B.rounds.waves; w++) {
+    const list = composeWave(r, w, rng);
+    assert.equal(list.length, waveSize(r, w), `manche ${r} vague ${w}`);
+    const types = new Set(list.map((x) => x.type));
+    for (const t of types) assert.ok(waveWeights(r, w)[t] > 0, `${t} autorisé`);
+    assert.equal(list.filter((x) => x.elite).length, eliteCount(r, w));
+  }
 });
 
-test('boss récurrent toutes les 4 min 30', () => {
-  assert.equal(bossTime(0), 270);
-  assert.equal(bossTime(1), 540);
+test('nouveaux ennemis introduits progressivement', () => {
+  assert.deepEqual(Object.keys(waveWeights(1, 1)), ['charognard']);
+  assert.ok(waveWeights(1, 3).kamikaze > 0);
+  assert.ok(waveWeights(1, 4).scindeur > 0);
+  assert.ok(waveWeights(1, 5).chargeur > 0);
+  assert.ok(!waveWeights(1, 5).spectre && waveWeights(2, 3).spectre > 0 && waveWeights(2, 2).chaman > 0);
+});
+
+test('boss en rotation : Gardien, Liche, Colosse', () => {
+  assert.deepEqual([0, 1, 2, 3].map((i) => bossDef(i).id), ['gardien', 'liche', 'colosse', 'gardien']);
+});
+
+test('dispositions d\'obstacles : 5 vagues, centre toujours dégagé', () => {
+  assert.equal(LAYOUTS.length, 5);
+  for (const L of [...LAYOUTS, BOSS_LAYOUT]) {
+    for (let t = 0; t < 30; t += 0.5) {
+      for (let i = 0; i < OBSTACLE_COUNT; i++) {
+        const o = L.at(i, t);
+        if (o.w <= 0) continue;
+        const dx = Math.max(0, Math.abs(o.x) - o.w / 2), dy = Math.max(0, Math.abs(o.y) - o.h / 2);
+        assert.ok(Math.hypot(dx, dy) > 140, `${L.name} bloc ${i} trop près du centre`);
+        assert.ok(Math.abs(o.x) + o.w / 2 < B.arena.size / 2 && Math.abs(o.y) + o.h / 2 < B.arena.size / 2, `${L.name} dans l'arène`);
+      }
+    }
+  }
 });

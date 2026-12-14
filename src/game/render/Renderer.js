@@ -1,11 +1,15 @@
 import { BALANCE as B } from '../config/balance.js';
 import { ART_UNIT } from './sprites.js';
 import { createRng } from '../systems/mathutil.js';
+import { FX_MANIFEST } from './fxManifest.js';
+
+const GROUND_FX = new Set(['portal', 'boss_in']);
 
 const TILE_WORLD = 32 * ART_UNIT;
 
 export class Renderer {
-  constructor(canvas, sprites, tiles) {
+  constructor(canvas, sprites, tiles, fxImgs = {}) {
+    this.fxImgs = fxImgs;
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.sprites = sprites;
@@ -52,6 +56,8 @@ export class Renderer {
     ctx.fillRect(0, 0, w, h);
     this.drawFloor(g, t, reduced);
 
+    this.drawObstacles(g, t);
+    for (const f of g.fx) if (GROUND_FX.has(f.name)) this.drawFx(f);
     for (const hz of g.hazards.items) this.drawHazard(hz, g);
     for (const d of g.drops.items) this.drawDrop(d, t);
 
@@ -70,6 +76,9 @@ export class Renderer {
     for (const o of g.orbs) this.drawOrb(o, t);
     for (const s of g.pProj.items) this.drawWave(s);
     for (const s of g.eProj.items) this.drawShot(s);
+    for (const r of g.rings) this.drawRing(r);
+    for (const b of g.bolts) this.drawBolt(b);
+    for (const f of g.fx) if (!GROUND_FX.has(f.name)) this.drawFx(f);
     this.drawParticles(g);
     this.drawTexts(g);
     if (!reduced) this.drawFog(t);
@@ -212,8 +221,12 @@ export class Renderer {
       ctx.scale(scale, scale);
       ctx.translate(-this.sx(e.x), -this.sy(e.y));
     }
-    this.sprite(spr, e.x + tele / unit, e.y, { flip: e.face < 0, variant, dy: walk });
+    this.sprite(spr, e.x + tele / unit, e.y, { flip: e.face < 0, variant, dy: walk, alpha: e.def.ghost ? 0.62 : 1 });
     ctx.restore();
+    if (g.time < e.burnUntil) {
+      const m = FX_MANIFEST.burn;
+      this.drawFxFrame('burn', Math.floor((g.time * m.fps + e.id * 3) % m.n), e.x, e.y + e.r * 0.6, 0, Math.max(0.8, e.r / 9));
+    }
     if (e.state === 'tele' || e.atk > 0) { // surbrillance d'attaque
       ctx.fillStyle = 'rgba(255,120,60,0.18)';
       ctx.beginPath(); ctx.arc(this.sx(e.x), this.sy(e.y), (e.r + 3) * unit, 0, 6.3); ctx.fill();
@@ -312,6 +325,15 @@ export class Renderer {
     ctx.rotate(s.angle);
     if (s.kind === 'arrow') {
       const u = (v) => v * unit;
+      const special = s.fire ? 'fire_arrow' : s.volt ? 'volt_arrow' : s.homing > 0 ? 'homing_arrow' : null;
+      if (special && this.fxImgs[special]) {
+        ctx.restore();
+        const m = FX_MANIFEST[special];
+        this.drawFxFrame(special, Math.floor((performance.now() / 1000) * m.fps + s.x) % m.n, s.x, s.y, s.angle, 1);
+        ctx.save();
+        ctx.translate(this.sx(s.x), this.sy(s.y));
+        ctx.rotate(s.angle);
+      }
       const piercing = s.pierce > 0;
       ctx.lineCap = 'butt';
       ctx.strokeStyle = '#0a0a12'; ctx.lineWidth = Math.max(3, u(3.6));
@@ -330,6 +352,84 @@ export class Renderer {
       ctx.beginPath(); ctx.arc(-s.r * unit * 0.6, 0, s.r * unit * 1.4, -0.9, 0.9); ctx.stroke();
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1, 1.5 * unit);
       ctx.beginPath(); ctx.arc(-s.r * unit * 0.6, 0, s.r * unit * 1.4, -0.7, 0.7); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawFx(f) {
+    const m = FX_MANIFEST[f.name];
+    if (!m) return;
+    const i = Math.floor(f.t * m.fps);
+    this.drawFxFrame(f.name, m.loop ? i % m.n : Math.min(m.n - 1, i), f.x, f.y, f.angle, f.scale);
+  }
+
+  /** Dessine l'image i d'une bande pixelfx, ancrée sur son point d'origine, à l'échelle du pixel art. */
+  drawFxFrame(name, i, x, y, angle = 0, scale = 1) {
+    const img = this.fxImgs[name], m = FX_MANIFEST[name];
+    if (!img || !m) return;
+    const k = ART_UNIT * this.unit * scale;
+    if (!this.visible(x, y, Math.max(m.w, m.h) * ART_UNIT * scale)) return;
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(this.sx(x), this.sy(y));
+    if (angle) ctx.rotate(angle);
+    ctx.drawImage(img, i * m.w, 0, m.w, m.h, Math.round(-m.px * k), Math.round(-m.py * k), Math.round(m.w * k), Math.round(m.h * k));
+    ctx.restore();
+  }
+
+  drawObstacles(g, t) {
+    const { ctx, unit } = this;
+    const glow = g.obstacles.moving;
+    for (const o of g.obstacles.list) {
+      if (o.w <= 2 || o.h <= 2 || !this.visible(o.x, o.y, Math.max(o.w, o.h))) continue;
+      const x = this.sx(o.x - o.w / 2), y = this.sy(o.y - o.h / 2), w = Math.round(o.w * unit), h = Math.round(o.h * unit);
+      const lip = Math.round(Math.min(10, o.h * 0.35) * unit);
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.fillRect(x + Math.round(3 * unit), y + Math.round(5 * unit), w, h); // ombre
+      ctx.fillStyle = '#0a0a12'; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+      ctx.fillStyle = '#2c2c38'; ctx.fillRect(x, y, w, h); // flanc
+      ctx.fillStyle = '#5c5c6b'; ctx.fillRect(x, y, w, h - lip); // dessus
+      ctx.fillStyle = '#7d7d8c'; ctx.fillRect(x, y, w, Math.max(1, Math.round(2 * unit))); // arête éclairée
+      ctx.fillStyle = '#42424f';
+      for (let cx = 8; cx < o.w - 4; cx += 14) ctx.fillRect(x + Math.round(cx * unit), y + Math.round(4 * unit), Math.max(1, Math.round(unit)), Math.max(1, h - lip - Math.round(7 * unit)));
+      if (glow) { // runes qui s'allument quand les blocs bougent
+        const a = 0.45 + 0.35 * Math.sin(t * 6 + o.x * 0.05);
+        ctx.fillStyle = `rgba(160,112,224,${a})`;
+        const rw = Math.max(2, Math.round(4 * unit));
+        ctx.fillRect(Math.round(x + w / 2 - rw / 2), y + h - lip + Math.round(unit), rw, Math.max(2, lip - Math.round(2 * unit)));
+      }
+    }
+  }
+
+  drawRing(r) {
+    const { ctx, unit } = this, k = Math.min(1, r.t / r.dur);
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = r.color; ctx.lineWidth = Math.max(2, 3 * unit);
+    ctx.beginPath(); ctx.arc(this.sx(r.x), this.sy(r.y), r.r * (0.4 + 0.6 * k) * unit, 0, 6.3); ctx.stroke();
+    ctx.restore();
+  }
+
+  drawBolt(b) {
+    const { ctx, unit } = this, rng = createRng(b.seed + Math.floor(b.t * 30));
+    const pts = [];
+    for (let i = 0; i < b.pts.length - 1; i++) {
+      const [x0, y0] = b.pts[i], [x1, y1] = b.pts[i + 1];
+      const n = 6;
+      for (let j = 0; j < n; j++) {
+        const k = j / n, off = j === 0 ? 0 : (rng() - 0.5) * 14;
+        const nx = -(y1 - y0), ny = x1 - x0, l = Math.hypot(nx, ny) || 1;
+        pts.push([x0 + (x1 - x0) * k + (nx / l) * off, y0 + (y1 - y0) * k + (ny / l) * off]);
+      }
+    }
+    pts.push(b.pts[b.pts.length - 1]);
+    ctx.save();
+    ctx.lineJoin = 'miter';
+    for (const [col, w] of [['rgba(232,162,24,0.55)', 5], ['#ffd23c', 2.5], ['#ffffff', 1]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, w * unit);
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i ? ctx.lineTo(this.sx(x), this.sy(y)) : ctx.moveTo(this.sx(x), this.sy(y))));
+      ctx.stroke();
     }
     ctx.restore();
   }

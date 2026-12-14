@@ -9,13 +9,16 @@ export function Hud(root, app) {
   const bossFill = h('div', { class: 'fill boss' }), bossName = h('span'), bossBar = h('div', { class: 'boss-bar hidden' }, bossName, h('div', { class: 'bar' }, bossFill));
   const cd = h('div', { class: 'cd' });
   const skill = h('button', { id: 'btn-skill', class: 'skill-btn', 'aria-label': 'Onde tranchante', onclick: () => app.game.useSkill() }, '🌊', cd, h('span', { class: 'kbd', text: 'Espace' }));
+  const wvHead = h('div', { class: 'wv-head' }), wvWave = h('div', { class: 'wv-line' }), wvRound = h('div', { class: 'wv-line dim' });
+  const wvFill = h('div', { class: 'wv-fill' });
+  const wavebox = h('div', { class: 'wavebox', 'aria-live': 'polite' }, wvHead, h('div', { class: 'wv-bar' }, wvFill), wvWave, wvRound);
   const perks = h('div', { class: 'perks', 'aria-label': 'Améliorations obtenues' });
   const pauseBtn = h('button', { id: 'btn-pause', class: 'pause-btn', 'aria-label': 'Pause', onclick: () => app.pause() }, '⏸');
   root.append(
     h('div', { class: 'hud-top' },
       h('div', { class: 'bars' }, h('div', { class: 'bar hpbar' }, hpFill, hpText), h('div', { class: 'xprow' }, lvl, h('div', { class: 'bar xpbar' }, xpFill))),
       timer, pauseBtn),
-    info, perks, bossBar, skill);
+    info, wavebox, perks, bossBar, skill);
 
   const last = {};
   const set = (key, v, fn) => { if (last[key] !== v) { last[key] = v; fn(v); } };
@@ -36,6 +39,17 @@ export function Hud(root, app) {
         return chip;
       }));
     });
+    const c = g.spawner.counter;
+    const head = c.phase === 'boss' ? `MANCHE ${c.round} · BOSS`
+      : c.phase === 'break' ? (c.next === 'boss' ? `MANCHE ${c.round} · BOSS DANS ${Math.ceil(c.breakLeft)} s` : `MANCHE ${c.round} · VAGUE ${c.wave + 1}/${c.waves} DANS ${Math.ceil(c.breakLeft)} s`)
+      : `MANCHE ${c.round} · VAGUE ${c.wave}/${c.waves}`;
+    set('wvh', head, (v) => { wvHead.textContent = v; });
+    const inWave = c.phase === 'wave';
+    set('wvw', `${c.phase}|${c.next}|${c.wave}|${c.waveSpawned}|${c.waveTotal}|${c.waveKilled}|${g.boss ? 1 : 0}`, () => {
+      wvWave.textContent = c.phase === 'boss' ? `Boss : ${g.boss ? g.boss.def.name : 'arrive…'}` : inWave ? `Apparus ${c.waveSpawned}/${c.waveTotal} · Restants ${c.waveLeft}` : `Prochaine vague : ${c.phase === 'break' && c.next === 'wave' ? g.spawner.plan[c.wave]?.length ?? '—' : '—'} ennemis`;
+      wvFill.style.width = `${c.waveTotal ? (c.waveKilled / c.waveTotal) * 100 : 0}%`;
+    });
+    set('wvr', `${c.round}|${c.roundKilled}|${c.roundTotal}`, () => { wvRound.textContent = `Manche ${c.roundKilled}/${c.roundTotal} vaincus`; });
     const cdr = g.skillCd / B.player.skill.cooldown;
     cd.style.height = `${Math.max(0, cdr) * 100}%`;
     skill.classList.toggle('ready', g.skillCd <= 0);

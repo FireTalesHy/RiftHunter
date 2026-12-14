@@ -11,6 +11,8 @@ import { initBoss } from '../entities/Boss.js';
 import { createHazard, initHazard, updateHazard } from '../entities/Hazard.js';
 import { createEnemyShot, createPlayerShot, updateEnemyShots, updatePlayerShots } from '../entities/Projectile.js';
 import { createDrop, spawnDrop, updateDrops } from '../entities/ExperienceOrb.js';
+import { ObstacleField } from '../systems/Obstacles.js';
+import { FX_MANIFEST } from '../render/fxManifest.js';
 
 const DEG = Math.PI / 180;
 const ORB_RADIUS = 54;
@@ -38,6 +40,7 @@ export class ArenaScene {
     this.texts = new Pool(() => ({ x: 0, y: 0, text: '', life: 0, color: '#fff', big: false }), B.caps.texts);
     this.slashes = new Pool(() => ({ x: 0, y: 0, angle: 0, range: 0, half: 0, t: 0, dur: 0.18, color: '#fff' }), B.caps.slashes);
     this.attack = new AutoAttackSystem();
+    this.obstacles = new ObstacleField();
     this.reset();
   }
 
@@ -58,6 +61,9 @@ export class ArenaScene {
     this.orbs = [];
     this.echoes = [];
     this.queued = []; // salves différées (Rafale)
+    this.fx = []; // effets pixelfx en cours { name, x, y, t, life, angle, scale }
+    this.bolts = []; // arcs électriques
+    this.rings = []; // ondes (soins, explosions)
     this.pending = [];
     this.choices = null; this.choiceMeta = null;
     this.ended = false; this.result = null; this.lastHit = null;
@@ -66,6 +72,7 @@ export class ArenaScene {
     this.moveMag = 0;
     this.skillCd = 0; this.skillQueued = false;
     this.attack.reset();
+    this.obstacles.reset();
     this.spawner = new EnemySpawner(this);
     this.cam = { x: 0, y: 0, shake: 0 };
   }
@@ -87,7 +94,7 @@ export class ArenaScene {
 
   // ---- usines utilisées par les entités / systèmes ----------------------
   initEnemy(e, type, x, y, scale, elite) { initEnemy(e, type, x, y, scale, elite); }
-  initBoss(e, x, y, scale, index) { initBoss(e, x, y, scale, index); }
+  initBoss(e, x, y, scale, index, def) { initBoss(e, x, y, scale, index, def); }
 
   addHazard(o) {
     const h = this.hazards.get();
@@ -121,6 +128,9 @@ export class ArenaScene {
     s.vx = Math.cos(angle) * A.speed; s.vy = Math.sin(angle) * A.speed;
     s.r = A.radius; s.left = B.player.range * st.rangeMult + 70; s.angle = angle; s.hit.length = 0;
     s.kind = 'arrow'; s.pierce = st.pierce;
+    s.px = s.x; s.py = s.y;
+    s.bounces = st.bounces; s.rico = st.ricochets; s.homing = st.homing;
+    s.fire = st.burnDps > 0; s.volt = st.chain > 0; s.explode = st.explodeR > 0;
     s.damage = B.player.damage * st.damageMult * dmgMult;
   }
 
@@ -141,6 +151,47 @@ export class ArenaScene {
     const s = this.slashes.get();
     if (!s) return;
     s.x = x; s.y = y; s.angle = angle; s.range = range; s.half = half; s.t = 0; s.color = color;
+  }
+
+  /** Effet visuel pixelfx (voir render/fxManifest.js). Les effets secondaires sont coupés en mode allégé. */
+  addFx(name, x, y, o = {}) {
+    const m = FX_MANIFEST[name];
+    if (!m || (this.reduced && !o.essential)) return;
+    if (this.fx.length >= 70) this.fx.shift();
+    this.fx.push({ name, x, y, t: 0, life: m.n / m.fps, angle: o.angle || 0, scale: o.scale || 1 });
+  }
+
+  addBolt(points) { if (this.bolts.length < 30) this.bolts.push({ pts: points, t: 0, seed: Math.floor(this.rng() * 1000) }); }
+  addRing(x, y, r, color) { if (this.rings.length < 30) this.rings.push({ x, y, r, color, t: 0, dur: 0.35 }); }
+
+  /** Arc électrique qui saute d'ennemi en ennemi depuis `from`. */
+  chainLightning(from, dmg, jumps) {
+    const done = [from.id], pts = [[from.x, from.y]];
+    let cur = from;
+    for (let j = 0; j < jumps; j++) {
+      let best = null, bd = 120;
+      for (const e of this.enemies.items) {
+        if (e.dead || done.includes(e.id)) continue;
+        const d = Math.hypot(e.x - cur.x, e.y - cur.y);
+        if (d < bd) { bd = d; best = e; }
+      }
+      if (!best) break;
+      done.push(best.id); pts.push([best.x, best.y]);
+      this.damageEnemy(best, dmg, { angle: Math.atan2(best.y - cur.y, best.x - cur.x), knock: 0.2, source: 'zap' });
+      this.addFx('zap', best.x, best.y);
+      cur = best;
+    }
+    if (pts.length > 1) { this.addBolt(pts); this.emit('zap', {}); }
+  }
+
+  /** Explosion de zone (flèches explosives). */
+  explode(x, y, r, dmg, exclude = null) {
+    for (const e of this.enemies.items) {
+      if (e.dead || e === exclude) continue;
+      if (Math.hypot(e.x - x, e.y - y) < r + e.r) this.damageEnemy(e, dmg, { angle: Math.atan2(e.y - y, e.x - x), knock: 0.7, source: 'boom' });
+    }
+    this.addFx('boom', x, y + 8, { scale: r / 55 });
+    this.emit('boom', {});
   }
 
   addEcho(x, y, angle) { this.echoes.push({ t: 0.3, x, y, angle }); }
@@ -191,6 +242,10 @@ export class ArenaScene {
         e.slowUntil = this.time + 2;
         e.slowAmt = e.boss ? Math.min(s.slowAmt, 0.3) : s.slowAmt;
       }
+      if (s.burnDps > 0 && opts.source === 'arrow') {
+        e.burnUntil = this.time + 3;
+        e.burnDps = Math.max(e.burnDps, B.player.damage * s.damageMult * s.burnDps);
+      }
       if (s.bleedDps > 0) {
         e.bleedUntil = this.time + 3;
         e.bleedDps = B.player.damage * s.damageMult * s.bleedDps;
@@ -201,8 +256,25 @@ export class ArenaScene {
   }
 
   killEnemy(e) {
+    if (e.dead) return;
     e.dead = true;
     this.kills++;
+    this.spawner.onKill(e);
+    if (e.def.split && !e.exploded) { // la gelée se divise
+      this.addFx('poof', e.x, e.y + 8);
+      for (let i = 0; i < e.def.split.count; i++) {
+        const a = this.rng() * TAU;
+        const c = this.spawner.spawnExtra(e.def.split.type, e.x + Math.cos(a) * 10, e.y + Math.sin(a) * 10, e.tag);
+        if (c) { c.kx = Math.cos(a) * 160; c.ky = Math.sin(a) * 160; }
+      }
+    }
+    if (this.time < e.burnUntil && this.stats.burnDps > 0) { // le feu se propage aux voisins
+      for (const o of this.enemies.items) {
+        if (o.dead || o === e || Math.hypot(o.x - e.x, o.y - e.y) > 55) continue;
+        o.burnUntil = this.time + 3; o.burnDps = Math.max(o.burnDps, e.burnDps);
+      }
+    }
+    if (e.boss) { this.addFx('boss_out', e.x, e.y, { essential: true }); this.cam.shake = this.reduced ? 0 : 10; }
     spawnDrop(this, 'xp', e.x, e.y, e.xp);
     const L = B.loot;
     if (e.boss) {
@@ -339,6 +411,7 @@ export class ArenaScene {
     const sv = this.save;
     this.result = {
       reason, time: this.time, level: this.level, kills: this.kills, bossKills: this.bossKills,
+      round: this.spawner.round, wave: this.spawner.wave,
       coins: Math.floor(this.coins), bonus, coinsEarned: this.coinsBanked, creditedNow: this.coinsBanked - before,
       score, cause: reason === 'death' ? this.lastHit : null,
       newBestTime: this.time > sv.bestTime, newBestLevel: this.level > sv.bestLevel, newBestScore: score > sv.bestScore,
@@ -373,9 +446,10 @@ export class ArenaScene {
       p.x += ix * this.stats.speed * dt;
       p.y += iy * this.stats.speed * dt;
       p.facing = Math.atan2(iy, ix);
-      const h = this.arenaHalf - p.r;
-      p.x = clamp(p.x, -h, h); p.y = clamp(p.y, -h, h);
     }
+    this.obstacles.update(dt);
+    this.obstacles.resolve(p, p.r);
+    { const h = this.arenaHalf - p.r; p.x = clamp(p.x, -h, h); p.y = clamp(p.y, -h, h); }
     p.invuln = Math.max(0, p.invuln - dt);
     p.flash = Math.max(0, p.flash - dt);
 
@@ -388,6 +462,12 @@ export class ArenaScene {
     const list = this.enemies.items;
     for (let i = 0; i < list.length; i++) if (!list[i].dead) updateEnemy(list[i], this, dt);
     this.separateEnemies();
+    { const h = this.arenaHalf;
+      for (const e of list) {
+        if (e.dead || e.def.ghost) continue;
+        this.obstacles.resolve(e, e.r);
+        e.x = clamp(e.x, -h + e.r, h - e.r); e.y = clamp(e.y, -h + e.r, h - e.r);
+      } }
     this.enemies.sweep((e) => !e.dead);
     if (this.boss && this.boss.dead) this.boss = null;
 
@@ -490,6 +570,13 @@ export class ArenaScene {
     });
     this.texts.sweep((t) => { t.life -= dt; t.y -= 26 * dt; return t.life > 0; });
     this.slashes.sweep((s) => { s.t += dt; return s.t < s.dur; });
+    for (const arr of [this.fx, this.bolts, this.rings]) {
+      for (let i = arr.length - 1; i >= 0; i--) {
+        const f = arr[i];
+        f.t += dt;
+        if (f.t >= (f.life ?? f.dur ?? 0.18)) arr.splice(i, 1);
+      }
+    }
   }
 
   /** Score et durée courants (pour l'interface). */

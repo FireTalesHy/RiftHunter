@@ -84,6 +84,72 @@ export function updateEnemy(e, g, dt) {
       }
       break;
     }
+
+    case 'bomber': { // fonce sur le héros, s'arrête, clignote puis explose
+      const f = def.fuse;
+      if (e.state === 'tele') {
+        e.t += dt;
+        if (e.t >= f.telegraph) {
+          e.exploded = true;
+          if (Math.hypot(p.x - e.x, p.y - e.y) < f.radius + p.r) g.hurtPlayer(f.damage * e.dmgMult, `${def.name} — explosion`);
+          g.addFx('boom', e.x, e.y + 8, { scale: 1.15 });
+          g.cam.shake = Math.max(g.cam.shake, 4);
+          g.killEnemy(e);
+        }
+        break;
+      }
+      moveToward(e, p.x, p.y, sp, dt);
+      if (dist < f.trigger) {
+        e.state = 'tele'; e.t = 0; e.teleId = nextTeleId();
+        g.addHazard({ kind: 'circle', x: e.x, y: e.y, r: f.radius, delay: f.telegraph + 0.05, damage: 1, owner: e });
+      }
+      break;
+    }
+
+    case 'charger': { // se place, vise, puis charge en ligne droite
+      const c = def.dash;
+      if (e.state === 'tele') {
+        e.t += dt;
+        if (e.t >= c.telegraph) { e.state = 'dash'; e.t = 0; e.dashHit = false; }
+        break;
+      }
+      if (e.state === 'dash') {
+        e.t += dt;
+        e.x += Math.cos(e.aim) * c.speed * dt; e.y += Math.sin(e.aim) * c.speed * dt;
+        if (!e.dashHit && Math.hypot(p.x - e.x, p.y - e.y) < e.r + p.r + 2) {
+          e.dashHit = true;
+          g.hurtPlayer(c.damage * e.dmgMult, `${def.name} — charge`);
+        }
+        if (e.t >= c.time) { e.state = 'move'; e.cd = c.interval; }
+        break;
+      }
+      moveToward(e, p.x, p.y, sp, dt);
+      touchPlayer(e, g, `${def.name} (contact)`);
+      if (e.cd <= 0 && dist < c.trigger) {
+        e.state = 'tele'; e.t = 0; e.aim = ang; e.teleId = nextTeleId();
+        g.addHazard({ kind: 'rect', x: e.x, y: e.y, angle: ang, r: c.len, w: c.width, owner: e });
+      }
+      break;
+    }
+
+    case 'healer': { // reste à distance et soigne ses alliés
+      const hcfg = def.heal;
+      if (dist > def.keep[1]) moveToward(e, p.x, p.y, sp, dt);
+      else if (dist < def.keep[0]) moveToward(e, e.x - dx, e.y - dy, sp, dt);
+      if (e.cd <= 0) {
+        e.cd = hcfg.interval;
+        let healed = 0;
+        for (const o of g.enemies.items) {
+          if (o.dead || o === e || o.hp >= o.maxHp) continue;
+          if (Math.hypot(o.x - e.x, o.y - e.y) > hcfg.radius) continue;
+          o.hp = Math.min(o.maxHp, o.hp + o.maxHp * hcfg.ratio);
+          g.text(o.x, o.y - o.r, '+', '#6fe08a');
+          healed++;
+        }
+        if (healed) { g.addRing(e.x, e.y, hcfg.radius, '#6fe08a'); e.atk = 0.3; }
+      }
+      break;
+    }
   }
   clampToArena(e, g);
 }

@@ -65,6 +65,42 @@ export const CARDS = [
     desc: (r) => `${pct(0.12 * r)} de chance de coup critique (x2)`,
   },
   {
+    id: 'fleche_enflammee', name: 'Flèches enflammées', family: 'Élémentaire', rarity: 'rare', icon: '🔥',
+    baseWeight: 1.1, maxRank: 3, minLevel: 2, unlock: { type: 'default' },
+    stats: (r) => ({ burnDps: 0.25 * r }),
+    desc: (r) => `Les flèches brûlent : ${pct(0.25 * r)} des dégâts par seconde pendant 3 s. Un ennemi qui meurt en feu enflamme ses voisins`,
+  },
+  {
+    id: 'fleche_electrique', name: 'Flèches électriques', family: 'Élémentaire', rarity: 'epique', icon: '⚡',
+    baseWeight: 1, maxRank: 3, minLevel: 3, unlock: { type: 'default' },
+    stats: (r) => ({ chain: r + 1, chainDmg: 0.5 }),
+    desc: (r) => `Chaque impact lance un arc électrique qui saute sur ${r + 1} ennemis proches (50 % des dégâts)`,
+  },
+  {
+    id: 'fleche_rebond', name: 'Flèches rebondissantes', family: 'Trajectoire', rarity: 'rare', icon: '🪃',
+    baseWeight: 1, maxRank: 3, minLevel: 2, unlock: { type: 'default' },
+    stats: (r) => ({ bounces: r }),
+    desc: (r) => `Les flèches rebondissent ${r} fois sur les murs et les obstacles au lieu de se briser`,
+  },
+  {
+    id: 'ricochet', name: 'Ricochet', family: 'Trajectoire', rarity: 'rare', icon: '↪️',
+    baseWeight: 1, maxRank: 3, minLevel: 2, unlock: { type: 'default' },
+    stats: (r) => ({ ricochets: r }),
+    desc: (r) => `Après un impact, la flèche repart vers un autre ennemi (${r} fois)`,
+  },
+  {
+    id: 'fleche_explosive', name: 'Flèches explosives', family: 'Élémentaire', rarity: 'epique', icon: '💣',
+    baseWeight: 1, maxRank: 3, minLevel: 3, unlock: { type: 'default' },
+    stats: (r) => ({ explodeR: 34 + 6 * r, explodeDmg: 0.35 + 0.15 * r }),
+    desc: (r) => `Les flèches explosent à l'impact (${pct(0.35 + 0.15 * r)} des dégâts autour)`,
+  },
+  {
+    id: 'fleche_chercheuse', name: 'Flèches chercheuses', family: 'Trajectoire', rarity: 'rare', icon: '🧿',
+    baseWeight: 1, maxRank: 2, minLevel: 2, unlock: { type: 'default' },
+    stats: (r) => ({ homing: 3.5 * r }),
+    desc: (r) => (r === 1 ? 'Les flèches dévient vers l\'ennemi le plus proche' : 'Les flèches traquent fortement leur cible'),
+  },
+  {
     id: 'saignement', name: 'Saignement', family: 'Effet', rarity: 'rare', icon: '🩸',
     baseWeight: 1, maxRank: 3, minLevel: 2, unlock: { type: 'bestTime', value: 90 },
     stats: (r) => ({ bleedDps: 0.35 * r }),

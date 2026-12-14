@@ -16,12 +16,25 @@ Le Veilleur se déplace pour esquiver ; **dès qu'il s'immobilise, il tire seul 
 | Onde tranchante | bouton à droite | Espace |
 | Pause | bouton en haut à droite | Échap |
 
-## Contenu de la première version
-Mode infini avec difficulté croissante, 5 ennemis (Charognard, Traqueur, Arbalétrier, Brute, Sorcier fendu), boss **Gardien du Rift** (charge, balayage, pluie) à 4 min 30 puis toutes les 4 min 30, 15 cartes à rangs (4 raretés), **deck favori** (5 max, tirage ~60/40), pièces et améliorations permanentes, sauvegarde `localStorage` versionnée, sons pré-rendus, mode effets réduits, PWA hors ligne.
+## Contenu
+- **Manches de 5 vagues, puis un boss.** Chaque vague a un nombre d'ennemis fixe, annoncé à l'écran et suivi par le compteur en haut à droite (apparus, restants, total de la manche). La vague suivante ne commence qu'une fois la précédente vaincue.
+- **Obstacles mobiles** : des blocs de pierre bloquent le héros, les ennemis et les tirs. Ils changent de disposition entre chaque vague (Ruines, Couloirs coulissants, Anneau tournant, Croix pulsante, Étau) et bougent pendant la vague. Les spectres les traversent.
+- **3 boss en rotation** : Gardien du Rift (charge, balayage, pluie), Liche du Rift (spirale de projectiles, invocation de spectres, nova), Colosse de pierre (séisme, salve de pierres, charge).
+- **11 ennemis** : Charognard, Traqueur, Arbalétrier, Brute, Sorcier fendu, Bombe rampante (explose), Chargeur cornu (charge en ligne), Gelée scindeuse (se divise), Chaman d'os (soigne), Spectre (traverse les obstacles).
+- **23 cartes à rangs** dont les flèches enflammées, électriques, rebondissantes, ricochets, explosives et chercheuses ; **deck favori** (5 max, tirage ~60/40), pièces et améliorations permanentes, sauvegarde `localStorage`, sons, mode effets réduits, PWA hors ligne.
+
+## Effets visuels (pixelfx)
+Les effets des nouvelles cartes, des portails d'apparition et des boss viennent de [pixelfx](https://github.com/patch-gg/pixelfx) (licence MIT, voir `assets/fx/LICENSE-pixelfx.txt`) : boule de feu, flamme, éclair, impacts, explosion, portail, etc. Ils sont précalculés en bandes de sprites à l'échelle du pixel art du jeu (`assets/fx/`, `src/game/render/fxManifest.js`).
+
+Pour en changer ou en ajouter : modifier la liste `SPECS` de `tools/fx/bake.py` (effet, palette, largeur), puis
+```bash
+git clone https://github.com/patch-gg/pixelfx /tmp/pixelfx
+PIXELFX=/tmp/pixelfx python3 tools/fx/bake.py
+```
 
 ## Où modifier quoi
 - `src/game/config/balance.js` : **tous** les réglages (stats du héros, 60/40, plafonds, boss, scores…).
-- `src/game/data/` : cartes, ennemis, vagues, améliorations permanentes (données pures).
+- `src/game/data/` : cartes, ennemis et boss, composition des vagues (`waves.js`), dispositions d'obstacles (`layouts.js`), améliorations permanentes.
 - `src/game/systems/` : attaque automatique, tirage des cartes, directeur de difficulté, apparitions, sauvegarde, audio, entrées.
 - `src/game/scenes/ArenaScene.js` : simulation du combat (sans DOM, testable). `src/game/render/` : rendu canvas pixel art.
 - `src/app/` : écrans (menu, deck, améliorations, choix de carte, pause, résultats, HUD).
@@ -35,7 +48,7 @@ Les sprites actuels sont dessinés par code (`src/game/render/spriteDefs.js`). P
   "charognard": { "file": "charognard.png", "unit": 1 }
 }
 ```
-Noms disponibles : `player`, `charognard`, `traqueur`, `arbaletrier`, `brute`, `sorcier`, `gardien`, `gem`, `coin`, `heart`.
+Noms disponibles : `player`, `charognard`, `traqueur`, `arbaletrier`, `brute`, `sorcier`, `kamikaze`, `chargeur`, `scindeur`, `gelee`, `chaman`, `spectre`, `gardien`, `liche`, `colosse`, `gem`, `coin`, `heart`.
 `unit` = unités monde par pixel du PNG (défaut 2 ; le héros fait ~24 unités de haut, le boss ~48). Les sprites regardent **vers la droite** (retournés automatiquement). Les PNG sont centrés sur l'entité.
 
 ## Tests

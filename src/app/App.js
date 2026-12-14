@@ -20,9 +20,12 @@ export class App {
 
     game.on('levelup', ({ choices, meta }) => this.openOverlay(LevelUpScreen(this, choices, meta)));
     game.on('death', (r) => { this.input.reset(); this.setPlaying(false); this.openOverlay(ResultsScreen(this, r)); });
-    game.on('boss', () => this.flash('⚠ Le Gardien du Rift approche'));
-    game.on('bossDown', () => this.flash('Gardien vaincu !'));
-    game.on('spawnWave', () => this.flash('Vague !', 1200));
+    game.on('boss', ({ name }) => this.flash(`⚠ ${name} approche`));
+    game.on('bossDown', () => this.flash('Boss vaincu !'));
+    game.on('waveStart', ({ round, wave, total, roundTotal }) => this.flash(
+      wave === 1 ? `Manche ${round} — ${roundTotal} ennemis\nVague 1/5 : ${total} ennemis` : `Vague ${wave}/5 : ${total} ennemis`, 2200));
+    game.on('waveClear', ({ wave }) => this.flash(wave < 5 ? `Vague ${wave} nettoyée — les obstacles bougent` : 'Vague 5 nettoyée — le boss arrive', 2000));
+    game.on('roundClear', ({ round }) => this.flash(`Manche ${round} terminée !`, 2200));
     addEventListener('keydown', (e) => this.overlay?.onKey?.(e));
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
     addEventListener('blur', () => this.pause());

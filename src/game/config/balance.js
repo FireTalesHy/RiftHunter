@@ -2,7 +2,7 @@
 export const BALANCE = {
   fixedStep: 1 / 60,
   view: { minSide: 360 }, // unités monde visibles sur le petit côté de l'écran
-  arena: { size: 1800 }, // carré centré sur (0,0)
+  arena: { size: 1000 }, // carré centré sur (0,0)
 
   player: {
     hp: 130,
@@ -43,13 +43,15 @@ export const BALANCE = {
     fallbackCoins: 25,
   },
 
-  director: {
-    baseInterval: 1.9,
-    intervalDecayPerMin: 0.09,
-    minInterval: 0.65,
-    groupEveryMin: 6,
-    firstBossAt: 270, // 4 min 30
-    bossInterval: 270,
+  // Manches : 5 vagues au nombre d'ennemis fixe, puis un boss. Les obstacles changent de place entre les vagues.
+  rounds: {
+    waves: 5,
+    firstBreak: 2.5, // avant la toute première vague
+    breakTime: 4, // pause entre deux vagues (les obstacles se déplacent)
+    moveTime: 2.6, // durée du déplacement des obstacles
+    portalDelay: 0.9, // le portail s'ouvre, l'ennemi sort après ce délai
+    bossDelay: 1.6,
+    base: 7, perWave: 3, perRound: 5, finalBonus: 3, maxWave: 60, // taille d'une vague
   },
 
   boss: { healRatio: 0.35, coins: 20, minRarity: 'rare' },

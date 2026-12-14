@@ -241,20 +241,200 @@ test('récompense de boss : pièces mises à l\'abri sans double comptage à la 
   assert.equal(g.save.coins, 10 + Math.floor(300 / 60 * B.rewards.coinsPerMinute) + B.rewards.coinsPerBoss);
 });
 
-test('le premier boss arrive à 4 min 30 et utilise au moins deux attaques distinctes', () => {
-  const g = make(11);
-  g.player.hp = g.player.maxHp = 1e9; // survie garantie pour le test
-  g.time = 269;
-  const attacks = new Set();
-  g.on('bossAttack', (d) => attacks.add(d.attack));
-  g.on('levelup', () => {});
-  for (let i = 0; i < Math.round(60 / STEP) && g.state !== 'dead'; i++) {
-    g.setMove(0, 0);
-    g.update(STEP);
+const R = B.rounds;
+/** Joue en tuant tout ce qui apparaît (héros invincible), en choisissant la 1re carte à chaque niveau. */
+function playClearing(g, sec, onStep) {
+  for (let i = 0; i < Math.round(sec / STEP); i++) {
     if (g.state === 'levelup') g.chooseCard(g.choices[0].id);
+    if (g.state !== 'running') break;
+    g.update(STEP);
+    for (const e of g.enemies.items) if (!e.dead && !e.boss) g.killEnemy(e);
+    if (onStep && onStep(g)) break;
   }
-  assert.ok(g.boss || g.bossKills > 0, 'boss apparu');
-  assert.ok(attacks.size >= 2, `attaques vues : ${[...attacks]}`);
+}
+
+test('manche : 5 vagues au compte exact, puis un boss ; les obstacles changent entre les vagues', () => {
+  const g = make(7);
+  g.player.hp = g.player.maxHp = 1e9;
+  const sp = g.spawner;
+  const planned = sp.plan.map((l) => l.length);
+  assert.equal(sp.roundTotal, planned.reduce((a, b) => a + b, 0));
+  const seen = [], layouts = [];
+  g.on('waveStart', (w) => { seen.push(w); layouts.push(g.obstacles.layout.name); });
+  let bossName = null;
+  g.on('boss', (b) => { bossName = b.name; });
+  playClearing(g, 200, () => !!g.boss);
+  assert.deepEqual(seen.map((w) => w.wave), [1, 2, 3, 4, 5]);
+  assert.deepEqual(seen.map((w) => w.total), planned, 'effectif annoncé = effectif prévu');
+  assert.equal(new Set(layouts).size, 5, `une disposition par vague (${layouts})`);
+  assert.equal(sp.roundKilled, sp.roundTotal, 'compteur de manche exact');
+  assert.equal(bossName, 'Gardien du Rift');
+  assert.ok(g.boss && g.boss.def.id === 'gardien');
+  assert.equal(sp.phase, 'boss');
+});
+
+test('la vague suivante n\'arrive qu\'une fois la précédente vaincue', () => {
+  const g = make(8);
+  g.player.hp = g.player.maxHp = 1e9;
+  g.attack.update = () => {};
+  run(g, R.firstBreak + 0.1);
+  assert.equal(g.spawner.phase, 'wave');
+  for (let i = 0; i < 40 / STEP; i++) { g.update(STEP); if (g.state === 'levelup') g.chooseCard(g.choices[0].id); }
+  const c = g.spawner.counter;
+  assert.equal(c.wave, 1, 'toujours la vague 1 tant qu\'il reste des ennemis');
+  assert.equal(c.waveSpawned, c.waveTotal);
+  assert.equal(c.waveLeft, c.waveTotal - c.waveKilled);
+});
+
+test('boss suivants : Liche puis Colosse, avec leurs propres attaques', () => {
+  for (const [index, id, needed] of [[1, 'liche', ['spiral', 'summon', 'nova']], [2, 'colosse', ['quake', 'volley', 'charge']]]) {
+    const g = make(11 + index);
+    g.player.hp = g.player.maxHp = 1e9;
+    g.spawner.bossesSpawned = index;
+    g.spawner.skipToBoss();
+    const attacks = new Set();
+    g.on('bossAttack', ({ attack }) => attacks.add(attack));
+    for (let i = 0; i < 40 / STEP; i++) { g.update(STEP); if (g.state === 'levelup') g.chooseCard(g.choices[0].id); if (attacks.size >= 3) break; }
+    assert.equal(g.boss?.def.id, id);
+    for (const a of attacks) assert.ok(needed.includes(a), a);
+    assert.ok(attacks.size >= 2, `${id} : ${[...attacks]}`);
+  }
+});
+
+test('boss vaincu : manche suivante, invocations dissipées, compteur remis à zéro', () => {
+  const g = make(9);
+  g.player.hp = g.player.maxHp = 1e9;
+  g.spawner.skipToBoss();
+  run(g, 1 + R.bossDelay + 0.1);
+  assert.ok(g.boss);
+  g.spawner.spawnExtra('spectre', 100, 100, 'boss');
+  g.damageEnemy(g.boss, 1e9, {});
+  g.update(STEP);
+  if (g.state === 'levelup') g.chooseCard(g.choices[0].id);
+  g.update(STEP);
+  assert.equal(g.spawner.round, 2);
+  assert.equal(g.spawner.roundKilled, 0);
+  assert.equal(g.enemies.items.filter((e) => !e.dead).length, 0);
+});
+
+test('obstacles : bloquent le héros, les ennemis et les tirs ennemis ; pas les spectres', () => {
+  const g = make();
+  const o = g.obstacles.list[0];
+  Object.assign(g.player, { x: o.x - o.w / 2 - 30, y: o.y });
+  g.setMove(1, 0);
+  run(g, 1);
+  assert.ok(g.player.x + g.player.r <= o.x - o.w / 2 + 0.5, 'le héros ne traverse pas');
+  g.setMove(0, 0);
+  const e = spawn(g, 'charognard', o.x, o.y); // posé dans le bloc
+  g.update(STEP);
+  assert.ok(!g.obstacles.hit(e.x, e.y, e.r - 0.5), 'ennemi repoussé hors du bloc');
+  const sp = spawn(g, 'spectre', o.x, o.y);
+  sp.speed = 0; g.update(STEP);
+  assert.ok(g.obstacles.hit(sp.x, sp.y, 0), 'le spectre traverse');
+  g.eProj.clear();
+  g.fireEnemyShot(o.x - o.w / 2 - 20, o.y, 0, 200, 5, 4, 3, 'x');
+  run(g, 0.3);
+  assert.equal(g.eProj.length, 0, 'tir arrêté par le bloc');
+});
+
+test('Flèches enflammées : brûlure dans la durée, le feu se propage à la mort', () => {
+  const g = make();
+  g.ranks.fleche_enflammee = 2; g.recomputeStats();
+  const e = spawn(g, 'brute', 60, 0); e.speed = 0; e.hp = e.maxHp = 2000;
+  const n = spawn(g, 'brute', 80, 30); n.speed = 0; n.hp = n.maxHp = 2000;
+  g.setMove(0, 0);
+  run(g, 0.5);
+  assert.ok(g.time < e.burnUntil, 'en feu');
+  const hp = e.hp; g.attack.update = () => {};
+  run(g, 1.6);
+  assert.ok(e.hp < hp, 'dégâts de brûlure');
+  g.damageEnemy(e, 1e9, {});
+  assert.ok(g.time < n.burnUntil, 'voisin enflammé');
+});
+
+test('Flèches électriques : l\'arc saute sur les ennemis proches', () => {
+  const g = make();
+  g.ranks.fleche_electrique = 2; g.recomputeStats();
+  const es = [[60, 0], [100, 40], [140, 70], [400, 400]].map(([x, y]) => { const e = spawn(g, 'brute', x, y); e.speed = 0; e.hp = e.maxHp = 900; return e; });
+  g.fireArrow(0, 2, 0, 1);
+  run(g, 0.3);
+  assert.equal(es.slice(0, 3).filter((e) => e.hp < e.maxHp).length, 3, 'trois touchés (1 + 2 sauts)');
+  assert.equal(es[3].hp, es[3].maxHp);
+});
+
+test('Flèches rebondissantes : rebondissent sur un bloc au lieu de se briser', () => {
+  const g = make();
+  const o = g.obstacles.list[0];
+  const shoot = (rank) => {
+    g.pProj.clear();
+    g.ranks.fleche_rebond = rank; g.recomputeStats();
+    g.fireArrow(o.x - o.w / 2 - 60, o.y, 0, 1);
+    const s = g.pProj.items[0];
+    for (let i = 0; i < 20; i++) g.update(STEP);
+    return s;
+  };
+  shoot(0);
+  assert.equal(g.pProj.length, 0, 'sans la carte, la flèche se brise');
+  const s = shoot(1);
+  assert.equal(g.pProj.length, 1);
+  assert.ok(s.vx < 0, 'repart dans l\'autre sens');
+});
+
+test('Ricochet : la flèche repart vers un autre ennemi', () => {
+  const g = make();
+  g.ranks.ricochet = 2; g.recomputeStats();
+  const a = spawn(g, 'brute', 60, 0), b = spawn(g, 'brute', 60, 120), c = spawn(g, 'brute', -60, 120);
+  for (const e of [a, b, c]) { e.speed = 0; e.hp = e.maxHp = 900; }
+  g.attack.update = () => {};
+  g.fireArrow(0, 2, 0, 1);
+  run(g, 1);
+  assert.equal([a, b, c].filter((e) => e.hp < e.maxHp).length, 3);
+});
+
+test('Flèches explosives : dégâts autour de l\'impact', () => {
+  const g = make();
+  g.ranks.fleche_explosive = 1; g.recomputeStats();
+  const a = spawn(g, 'brute', 80, 0), b = spawn(g, 'brute', 95, 30);
+  for (const e of [a, b]) { e.speed = 0; e.hp = e.maxHp = 900; }
+  g.attack.update = () => {};
+  g.fireArrow(0, 2, 0, 1);
+  run(g, 0.4);
+  assert.ok(b.hp < b.maxHp, 'voisin touché par l\'explosion');
+});
+
+test('Flèches chercheuses : la flèche vire vers une cible hors de sa ligne', () => {
+  const g = make();
+  g.ranks.fleche_chercheuse = 2; g.recomputeStats();
+  const e = spawn(g, 'brute', 140, 70); e.speed = 0; e.hp = e.maxHp = 900;
+  g.attack.update = () => {};
+  g.fireArrow(0, 0, 0, 1);
+  run(g, 0.8);
+  assert.ok(e.hp < e.maxHp);
+});
+
+test('nouveaux ennemis : bombe qui explose, gelée qui se divise (compteur ajusté), chaman qui soigne', () => {
+  const g = make();
+  const bomb = spawn(g, 'kamikaze', 30, 0); bomb.cd = 0;
+  const hp0 = g.player.hp;
+  g.attack.update = () => {};
+  run(g, 1.2);
+  assert.ok(bomb.dead && g.player.hp < hp0, 'explosion qui blesse');
+
+  const g2 = make();
+  g2.attack.update = () => {};
+  run(g2, R.firstBreak + 0.05);
+  const sp = g2.spawner, total = sp.waveTotal;
+  const slime = sp.spawnExtra('scindeur', 300, 300, sp.key);
+  g2.damageEnemy(slime, 1e9, {});
+  assert.equal(sp.waveTotal, total + 3, 'la grosse gelée et ses deux petites sont comptées');
+  assert.equal(g2.enemies.items.filter((e) => !e.dead && e.type === 'gelee').length, 2);
+
+  const g3 = make();
+  const sham = spawn(g3, 'chaman', 300, 0); sham.cd = 0;
+  const hurt = spawn(g3, 'brute', 320, 20); hurt.hp = hurt.maxHp * 0.3; hurt.speed = 0;
+  g3.attack.update = () => {};
+  g3.update(STEP);
+  assert.ok(hurt.hp > hurt.maxHp * 0.3);
 });
 
 test('plafond d\'ennemis respecté et pause fige la simulation', () => {
