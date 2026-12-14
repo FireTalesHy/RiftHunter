@@ -1,1 +1,92 @@
-{}
+{
+  "player": {
+    "file": "hd-player.png",
+    "unit": 1,
+    "frames": 4,
+    "fps": 7
+  },
+  "charognard": {
+    "file": "hd-charognard.png",
+    "unit": 1,
+    "frames": 4,
+    "fps": 7
+  },
+  "traqueur": {
+    "file": "hd-traqueur.png",
+    "unit": 1,
+    "frames": 4,
+    "fps": 7
+  },
+  "arbaletrier": {
+    "file": "hd-arbaletrier.png",
+    "unit": 1,
+    "frames": 4,
+    "fps": 7
+  },
+  "brute": {
+    "file": "hd-brute.png",
+    "unit": 1,
+    "frames": 4,
+    "fps": 7
+  },
+  "sorcier": {
+    "file": "hd-sorcier.png",
+    "unit": 1,
+    "frames": 4,
+    "fps": 7
+  },
+  "kamikaze": {
+    "file": "hd-kamikaze.png",
+    "unit": 1,
+    "frames": 4,
+    "fps": 7
+  },
+  "chargeur": {
+    "file": "hd-chargeur.png",
+    "unit": 1,
+    "frames": 4,
+    "fps": 7
+  },
+  "scindeur": {
+    "file": "hd-scindeur.png",
+    "unit": 1,
+    "frames": 4,
+    "fps": 7
+  },
+  "gelee": {
+    "file": "hd-gelee.png",
+    "unit": 1,
+    "frames": 4,
+    "fps": 7
+  },
+  "chaman": {
+    "file": "hd-chaman.png",
+    "unit": 1,
+    "frames": 4,
+    "fps": 7
+  },
+  "spectre": {
+    "file": "hd-spectre.png",
+    "unit": 1,
+    "frames": 4,
+    "fps": 7
+  },
+  "gardien": {
+    "file": "hd-gardien.png",
+    "unit": 1,
+    "frames": 4,
+    "fps": 7
+  },
+  "liche": {
+    "file": "hd-liche.png",
+    "unit": 1,
+    "frames": 4,
+    "fps": 7
+  },
+  "colosse": {
+    "file": "hd-colosse.png",
+    "unit": 1,
+    "frames": 4,
+    "fps": 7
+  }
+}

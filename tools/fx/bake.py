@@ -46,6 +46,27 @@ SPECS = {
     'dagger_hit': ('melee/sword-slash', {}, 20, 54, 'center'),
     'mythic': ('arcane/mana-burst', {'palette': GOLD}, 18, 130, 'center'),
     'cursed': ('shadow/hex-sigil', {}, 15, 110, 'center'),
+    # impacts et retours de jeu
+    'hit': ('impacts/hit-spark', {}, 20, 44, 'center'),
+    'death': ('spawn/poof', {'palette': ["#140a26", "#2b1252", "#481c88", "#6b2cc0", "#9a48ec", "#c684ff", "#ecc8ff"]}, 15, 50),
+    'level_up': ('ui/level-up', {}, 15, 110),
+    'heal': ('holy/heal', {}, 15, 54),
+    'collect': ('pickups/collect-burst', {'palette': GOLD}, 18, 46, 'center'),
+    'hurt': ('impacts/blunt-hit', {'palette': ["#2a0606", "#5a0c10", "#8c1418", "#c02424", "#ee4a3a", "#ff9a8a", "#ffffff"]}, 20, 60, 'center'),
+    'slam': ('impacts/ground-slam', {}, 15, 120),
+    'orb': ('arcane/arcane-orb', {'palette': ELEC}, 12, 30, 'center'),
+    'eorb': ('projectiles/plasma-shot', {'palette': ARCANE}, 15, 26),
+    'egreen': ('projectiles/plasma-shot', {'palette': GREEN}, 15, 26),
+    # décor animé
+    'brazier': ('fire/brazier', {}, 12, 64),
+    'torch': ('fire/torch', {}, 12, 40),
+    'candle': ('fire/candle', {}, 10, 26),
+    'spirit_flame': ('fire/spirit-flame', {}, 10, 34),
+    'shadow_flame': ('shadow/shadow-flames', {}, 10, 44),
+    'toxic': ('nature/toxic-puddle', {}, 10, 110, 'center'),
+    'rune_circle': ('arcane/rune-circle', {}, 10, 170, 'center'),
+    'necro': ('shadow/necro-skulls', {}, 10, 70),
+    'ice_crystal': ('ice/ice-crystal', {}, 10, 40),
 }
 
 

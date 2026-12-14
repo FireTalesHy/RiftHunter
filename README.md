@@ -41,15 +41,21 @@ PIXELFX=/tmp/pixelfx python3 tools/fx/bake.py
 - `src/game/scenes/ArenaScene.js` : simulation du combat (sans DOM, testable). `src/game/render/` : rendu canvas pixel art.
 - `src/app/` : écrans (menu, deck, améliorations, choix de carte, pause, résultats, HUD).
 
+## Graphismes
+- **Héros, monstres et boss** : sprites ombrés à 4 images d'animation, générés par `tools/sprites/gen.py` (formes éclairées, contour, reflets, yeux lumineux) dans `assets/sprites/hd-*.png`. Relancer `python3 tools/sprites/gen.py` après modification. L'arc du héros est dessiné en code (`drawBow` dans `Renderer.js`).
+- **Décor** : os, crânes, rochers, champignons et cristaux lumineux, herbes, épées plantées, bannières, stèles (`tools/sprites/decor.py` → `assets/decor/`), plus braseros, torches, bougies, flammes spectrales, flaques toxiques, cristaux de glace et cercle runique animés (pixelfx), halos de lumière et lucioles. Placement dans `src/game/render/Decor.js`.
+- **Effets** : impacts, morts, montée de niveau, soins, pièces, coups reçus, ondes de choc, orbes, projectiles ennemis… tous issus de pixelfx (voir plus haut).
+
 ## Remplacer les sprites
-Les sprites actuels sont dessinés par code (`src/game/render/spriteDefs.js`). Pour utiliser tes PNG, dépose-les dans `assets/sprites/` et déclare-les dans `assets/sprites/manifest.json` :
+Les sprites de secours sont dessinés par code (`src/game/render/spriteDefs.js`) ; les sprites HD sont déclarés dans `assets/sprites/manifest.json`. Pour utiliser tes PNG, dépose-les dans `assets/sprites/` et déclare-les dans `assets/sprites/manifest.json` :
 
 ```json
 {
   "player": "player.png",
-  "charognard": { "file": "charognard.png", "unit": 1 }
+  "charognard": { "file": "charognard.png", "unit": 1, "frames": 4, "fps": 7 }
 }
 ```
+`frames` : nombre d'images d'animation alignées horizontalement dans le PNG.
 Noms disponibles : `player`, `charognard`, `traqueur`, `arbaletrier`, `brute`, `sorcier`, `kamikaze`, `chargeur`, `scindeur`, `gelee`, `chaman`, `spectre`, `gardien`, `liche`, `colosse`, `gem`, `coin`, `heart`.
 `unit` = unités monde par pixel du PNG (défaut 2 ; le héros fait ~24 unités de haut, le boss ~48). Les sprites regardent **vers la droite** (retournés automatiquement). Les PNG sont centrés sur l'entité.
 

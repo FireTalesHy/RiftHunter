@@ -112,6 +112,7 @@ export class ArenaScene {
     if (!s) return;
     s.x = x; s.y = y; s.vx = Math.cos(angle) * speed; s.vy = Math.sin(angle) * speed;
     s.damage = damage; s.r = r; s.life = life; s.source = source; s.color = '#ffb347';
+    s.style = /Sorcier/.test(source) ? 'eorb' : /Liche/.test(source) ? 'egreen' : /Colosse/.test(source) ? 'rock' : /carreau/.test(source) ? 'bolt' : 'ball';
   }
 
   fireWave(angle, dmgMult, speed = 360, range = 220, r = 12) {
@@ -162,7 +163,7 @@ export class ArenaScene {
   addFx(name, x, y, o = {}) {
     const m = FX_MANIFEST[name];
     if (!m || (this.reduced && !o.essential)) return;
-    if (this.fx.length >= 70) this.fx.shift();
+    if (this.fx.length >= 120) this.fx.shift();
     this.fx.push({ name, x, y, t: 0, life: m.n / m.fps, angle: o.angle || 0, scale: o.scale || 1, scaleY: o.scaleY || 1 });
   }
 
@@ -293,6 +294,7 @@ export class ArenaScene {
       }
     }
     if (e.boss) { this.addFx('boss_out', e.x, e.y, { essential: true }); this.cam.shake = this.reduced ? 0 : 10; }
+    else if (!e.def.split && !e.exploded) this.addFx('death', e.x, e.y + e.r * 0.6, { scale: Math.max(0.7, e.r / 9) });
     spawnDrop(this, 'xp', e.x, e.y, e.xp);
     const L = B.loot;
     if (e.boss) {
@@ -343,6 +345,7 @@ export class ArenaScene {
     p.hp -= dmg;
     p.invuln = B.player.invuln;
     p.flash = 0.15;
+    this.addFx('hurt', p.x, p.y - 4, { essential: true });
     this.lastHit = source;
     this.cam.shake = this.reduced ? 0 : Math.max(this.cam.shake, 6);
     this.text(p.x, p.y - 14, `-${dmg}`, '#ff5a5a', true);
@@ -354,12 +357,14 @@ export class ArenaScene {
 
   addXp(v) {
     this.xp += v * this.stats.xpMult;
+    let up = false;
     while (this.xp >= this.xpNeed) {
       this.xp -= this.xpNeed;
-      this.level++;
+      this.level++; up = true;
       this.xpNeed = xpForLevel(this.level);
       this.pending.push({ minRarity: 'commune', boss: false });
     }
+    if (up && this.player) this.addFx('level_up', this.player.x, this.player.y + 12, { essential: true });
   }
 
   addCoin(v) { this.coins += v * this.stats.coinMult; }

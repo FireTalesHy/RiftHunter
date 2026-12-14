@@ -70,10 +70,17 @@ export async function loadOverrides(sprites, base = './assets/sprites/') {
     const file = typeof v === 'string' ? v : v.file;
     const unit = typeof v === 'object' && v.unit ? v.unit : ART_UNIT;
     const img = new Image();
+    const nf = typeof v === 'object' && v.frames > 1 ? v.frames : 1;
     img.onload = () => {
-      const [c, x] = mk(img.naturalWidth, img.naturalHeight);
-      x.drawImage(img, 0, 0);
-      sprites[name] = makeSprite(c, unit);
+      const fw = Math.floor(img.naturalWidth / nf), fh = img.naturalHeight;
+      const frames = [];
+      for (let i = 0; i < nf; i++) { // bande horizontale d'images d'animation
+        const [c, x] = mk(fw, fh);
+        x.drawImage(img, i * fw, 0, fw, fh, 0, 0, fw, fh);
+        frames.push(makeSprite(c, unit));
+      }
+      sprites[name] = frames[0];
+      if (nf > 1) { frames[0].frames = frames; frames[0].fps = v.fps || 8; }
       n++; res();
     };
     img.onerror = () => res();

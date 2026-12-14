@@ -12,11 +12,14 @@ export function DeckScreen(app) {
   const refresh = () => {
     counter.textContent = `${save.favorites.length} / ${max} favorites`;
     counter.classList.toggle('full', save.favorites.length >= max);
-    grid.replaceChildren(...COLLECTION.map((c) => {
+    let last = null;
+    grid.replaceChildren(...COLLECTION.flatMap((c) => {
+      const head = c.rarity !== last ? h('h3', { class: `rar-head rar-${c.rarity}`, style: `--rar:${RARITIES[c.rarity].color}`, text: RARITIES[c.rarity].label + (c.rarity === 'mythique' ? ' ✦' : c.rarity === 'maudite' ? ' ☠' : '') }) : null;
+      last = c.rarity;
       const unlocked = isUnlocked(c, save);
       const fav = save.favorites.includes(c.id);
       const r = RARITIES[c.rarity];
-      return h('button', {
+      const card = h('button', {
         class: `card rar-${c.rarity} ${fav ? 'fav' : ''} ${unlocked ? '' : 'locked'}`, style: `--rar:${r.color}`, 'data-card': c.id,
         'aria-pressed': String(fav), disabled: !unlocked,
         onclick: () => toggle(c),
@@ -26,6 +29,7 @@ export function DeckScreen(app) {
       h('span', { class: 'rar', text: `${r.label} · ${c.family}` }),
       h('span', { class: 'desc', text: unlocked ? c.desc(1) : unlockText(c) }),
       fav ? h('span', { class: 'badge', text: '★ Favorite' }) : null);
+      return head ? [head, card] : [card];
     }));
   };
 

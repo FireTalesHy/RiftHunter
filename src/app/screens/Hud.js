@@ -1,6 +1,6 @@
 import { h, fmtTime } from '../dom.js';
 import { BALANCE as B } from '../../game/config/balance.js';
-import { CARD_BY_ID, RARITIES } from '../../game/data/cards.js';
+import { CARD_BY_ID, RARITIES, byRarity } from '../../game/data/cards.js';
 
 export function Hud(root, app) {
   const hpFill = h('div', { class: 'fill hp' }), hpText = h('span', { class: 'bar-text' });
@@ -32,7 +32,7 @@ export function Hud(root, app) {
     set('info', `${Math.floor(g.coins)}|${g.kills}`, () => { info.textContent = `🪙 ${Math.floor(g.coins)}   ☠ ${g.kills}`; });
     const sig = Object.keys(g.ranks).filter((id) => g.ranks[id] > 0).map((id) => `${id}:${g.ranks[id]}`).join(',');
     set('perks', sig, () => {
-      perks.replaceChildren(...Object.keys(g.ranks).filter((id) => g.ranks[id] > 0 && CARD_BY_ID[id]).map((id) => {
+      perks.replaceChildren(...Object.keys(g.ranks).filter((id) => g.ranks[id] > 0 && CARD_BY_ID[id]).sort((a, b) => byRarity(CARD_BY_ID[a], CARD_BY_ID[b])).map((id) => {
         const c = CARD_BY_ID[id], r = g.ranks[id], max = r >= c.maxRank;
         const chip = h('div', { class: `perk r-${c.rarity}${max ? ' max' : ''}`, title: `${c.name} — rang ${r}/${c.maxRank}` }, h('span', { class: 'pi', text: c.icon }), h('span', { class: 'pr', text: max ? 'MAX' : String(r) }));
         chip.style.setProperty('--rar', RARITIES[c.rarity].color);

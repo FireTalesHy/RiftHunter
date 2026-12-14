@@ -173,3 +173,6 @@ canvas#game { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 #hud .perk.r-maudite { background: rgba(70, 10, 30, .85); box-shadow: 0 0 6px #ff3b5c; }
 @media (prefers-reduced-motion: reduce) { .card, .card *, .card::after, #hud .perk { animation: none !important; } }
 .card:focus { outline: none; } .card:focus-visible { outline: 2px dashed rgba(255, 255, 255, .55); outline-offset: 4px; }
+
+.rar-head { grid-column: 1 / -1; margin: 12px 0 0; padding-bottom: 4px; font: 900 14px sans-serif; letter-spacing: 3px; text-transform: uppercase; color: var(--rar); border-bottom: 1px solid var(--rar); text-shadow: 0 0 10px var(--rar); }
+.rar-head.rar-mythique { background: linear-gradient(90deg, #ff5ad1, #ffe066, #5fd8ff, #ff5ad1); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: rainbow 1.6s linear infinite; border-color: #ff5ad1; }

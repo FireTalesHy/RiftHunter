@@ -1,8 +1,9 @@
 import { h } from '../dom.js';
-import { RARITIES } from '../../game/data/cards.js';
+import { RARITIES, byRarity } from '../../game/data/cards.js';
 import { describeCard } from '../../game/systems/SkillSystem.js';
 
-export function LevelUpScreen(app, choices, meta) {
+export function LevelUpScreen(app, offered, meta) {
+  const choices = [...offered].sort(byRarity); // affichées de la plus commune à la plus rare
   const g = app.game;
   const born = performance.now();
   const favs = new Set(app.save.favorites);

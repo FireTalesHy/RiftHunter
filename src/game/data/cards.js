@@ -1,11 +1,11 @@
 // Cartes d'amélioration : données pures. `stats(rang)` renvoie les bonus cumulés à ce rang.
 export const RARITIES = {
-  commune: { label: 'Commune', color: '#9aa3b5', order: 0 },
-  rare: { label: 'Rare', color: '#4aa3ff', order: 1 },
-  epique: { label: 'Épique', color: '#b45cff', order: 2 },
-  legendaire: { label: 'Légendaire', color: '#ffc94a', order: 3 },
-  maudite: { label: 'Maudite', color: '#ff3b5c', order: 2, special: true }, // très forte, avec un prix à payer
-  mythique: { label: 'Mythique', color: '#ff5ad1', order: 4, special: true },
+  commune: { label: 'Commune', color: '#9aa3b5', order: 0, sort: 0 },
+  rare: { label: 'Rare', color: '#4aa3ff', order: 1, sort: 1 },
+  epique: { label: 'Épique', color: '#b45cff', order: 2, sort: 2 },
+  legendaire: { label: 'Légendaire', color: '#ffc94a', order: 3, sort: 3 },
+  maudite: { label: 'Maudite', color: '#ff3b5c', order: 2, sort: 5, special: true }, // très forte, avec un prix à payer
+  mythique: { label: 'Mythique', color: '#ff5ad1', order: 4, sort: 4, special: true },
 };
 
 const pct = (v) => `${Math.round(v * 100)} %`;
@@ -233,7 +233,9 @@ export const CARDS = [
 ];
 
 export const CARD_BY_ID = Object.fromEntries(CARDS.map((c) => [c.id, c]));
-export const COLLECTION = CARDS.filter((c) => !c.fallback);
+/** Tri par rareté (commune → mythique, puis maudites), ordre de la liste conservé à rareté égale. */
+export const byRarity = (a, b) => RARITIES[a.rarity].sort - RARITIES[b.rarity].sort;
+export const COLLECTION = CARDS.filter((c) => !c.fallback).sort(byRarity);
 
 export function isUnlocked(card, save) {
   const u = card.unlock || { type: 'default' };

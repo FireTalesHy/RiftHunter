@@ -2,14 +2,18 @@ import { BALANCE as B } from '../config/balance.js';
 import { ART_UNIT } from './sprites.js';
 import { createRng } from '../systems/mathutil.js';
 import { FX_MANIFEST } from './fxManifest.js';
+import { DECOR_MANIFEST } from './decorManifest.js';
+import { buildDecor } from './Decor.js';
 
 const GROUND_FX = new Set(['portal', 'boss_in']);
 
 const TILE_WORLD = 32 * ART_UNIT;
 
 export class Renderer {
-  constructor(canvas, sprites, tiles, fxImgs = {}) {
+  constructor(canvas, sprites, tiles, fxImgs = {}, decorImg = null) {
     this.fxImgs = fxImgs;
+    this.decorImg = decorImg;
+    this.decor = buildDecor(B.arena.size / 2);
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.sprites = sprites;
@@ -56,6 +60,7 @@ export class Renderer {
     ctx.fillRect(0, 0, w, h);
     this.drawFloor(g, t, reduced);
 
+    this.drawDecor(g, t, reduced);
     this.drawObstacles(g, t);
     for (const f of g.fx) if (GROUND_FX.has(f.name)) this.drawFx(f);
     for (const hz of g.hazards.items) this.drawHazard(hz, g);
@@ -80,6 +85,7 @@ export class Renderer {
     for (const r of g.rings) this.drawRing(r);
     for (const b of g.bolts) this.drawBolt(b);
     for (const f of g.fx) if (!GROUND_FX.has(f.name)) this.drawFx(f);
+    if (!reduced) { this.drawLights(g, t); this.drawFlies(t); }
     this.drawParticles(g);
     this.drawTexts(g);
     if (!reduced) this.drawFog(t);
@@ -146,8 +152,9 @@ export class Renderer {
     }
   }
 
-  sprite(spr, x, y, { flip = false, variant = null, alpha = 1, dy = 0 } = {}) {
+  sprite(spr, x, y, { flip = false, variant = null, alpha = 1, dy = 0, frame = 0 } = {}) {
     const { ctx, unit } = this;
+    if (spr.frames) spr = spr.frames[Math.floor(frame) % spr.frames.length];
     const img = variant === 'white' ? spr.white : variant === 'ice' ? spr.ice : variant === 'elite' ? spr.elite : spr.canvas;
     const scale = spr.unit * unit;
     const dw = Math.round(img.width * scale), dh = Math.round(img.height * scale);
@@ -173,13 +180,16 @@ export class Renderer {
     const p = g.player, { ctx, unit } = this;
     if (!this.visible(p.x, p.y, 40)) return;
     this.shadow(p.x, p.y, 10);
-    const bob = p.moving ? Math.round(Math.abs(Math.sin(t * 14)) * -2 * unit) : 0;
+    const anim = !!this.sprites.player.frames;
+    const bob = p.moving && !anim ? Math.round(Math.abs(Math.sin(t * 14)) * -2 * unit) : 0;
     const blink = p.invuln > 0 && p.flash <= 0 && Math.floor(t * 18) % 2 === 0;
     const flip = Math.cos(p.facing) < 0;
-    this.drawBow(g, t);
+    const behind = Math.sin(g.attack.swing ? g.attack.swing.angle : p.facing) < -0.3; // arc derrière si on vise vers le haut
+    if (behind) this.drawBow(g, t);
     this.sprite(this.sprites.player, p.x, p.y - 2, {
-      flip, dy: bob, alpha: blink ? 0.45 : 1, variant: p.flash > 0 ? 'white' : null,
+      flip, dy: bob, alpha: blink ? 0.45 : 1, variant: p.flash > 0 ? 'white' : null, frame: p.moving ? t * 10 : t * 2.5,
     });
+    if (!behind) this.drawBow(g, t);
     ctx.globalAlpha = 1;
   }
 
@@ -188,23 +198,56 @@ export class Renderer {
     const sw = g.attack.swing;
     const ang = sw ? sw.angle : p.facing;
     const draw = sw && !sw.done ? Math.min(1, sw.t / B.player.windup) : 0; // 0 = repos, 1 = corde tendue
-    const R = 11, tipX = 4 + R * Math.cos(1.1), tipY = R * Math.sin(1.1);
-    const pull = tipX - 9 * draw;
-    ctx.save();
-    ctx.translate(this.sx(p.x), this.sy(p.y - 2));
-    ctx.rotate(ang);
+    const rel = sw && sw.done ? Math.max(0, 1 - (sw.t - B.player.windup) / 0.12) : 0; // vibration après le tir
     const u = (v) => v * unit;
-    const bowPath = () => { ctx.beginPath(); ctx.arc(u(4), 0, u(R), -1.1, 1.1); };
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = '#0a0a12'; ctx.lineWidth = Math.max(3, u(5)); bowPath(); ctx.stroke();
-    ctx.strokeStyle = '#a8703a'; ctx.lineWidth = Math.max(2, u(2.6)); bowPath(); ctx.stroke();
-    ctx.strokeStyle = '#e8f6ff'; ctx.lineWidth = Math.max(1, u(1));
-    ctx.beginPath(); ctx.moveTo(u(tipX), -u(tipY)); ctx.lineTo(u(pull), 0); ctx.lineTo(u(tipX), u(tipY)); ctx.stroke();
-    if (draw > 0) { // flèche encochée
-      ctx.strokeStyle = '#0a0a12'; ctx.lineWidth = Math.max(3, u(3.5));
+    const R = 13, A = 1.15, bend = draw * 0.12;
+    const tip = (sgn) => [6 + R * Math.cos(A + bend) - 3, sgn * R * Math.sin(A + bend)];
+    const [tx, ty] = tip(1);
+    const pull = tx - 10 * draw + Math.sin(t * 90) * rel * 1.5;
+    ctx.save();
+    ctx.translate(this.sx(p.x), this.sy(p.y - 3));
+    ctx.rotate(ang);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // halo de charge
+    if (draw > 0) {
+      const gr = ctx.createRadialGradient(u(pull), 0, 0, u(pull), 0, u(12 + 6 * draw));
+      gr.addColorStop(0, `rgba(120,230,255,${0.45 * draw})`); gr.addColorStop(1, 'rgba(120,230,255,0)');
+      ctx.fillStyle = gr; ctx.fillRect(u(pull - 20), u(-20), u(40), u(40));
+    }
+    // branches recourbées
+    const limb = () => {
+      ctx.beginPath();
+      ctx.moveTo(u(tx), u(-ty));
+      ctx.quadraticCurveTo(u(10 + 3 * draw), u(-9), u(8), u(-3));
+      ctx.lineTo(u(8), u(3));
+      ctx.quadraticCurveTo(u(10 + 3 * draw), u(9), u(tx), u(ty));
+    };
+    ctx.strokeStyle = '#0a0a12'; ctx.lineWidth = Math.max(3, u(4.5)); limb(); ctx.stroke();
+    ctx.strokeStyle = '#7c4a22'; ctx.lineWidth = Math.max(2, u(2.8)); limb(); ctx.stroke();
+    ctx.strokeStyle = '#c88a4a'; ctx.lineWidth = Math.max(1, u(1.1)); limb(); ctx.stroke();
+    // pointes dorées recourbées
+    for (const sgn of [-1, 1]) {
+      ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = Math.max(1.5, u(1.8));
+      ctx.beginPath(); ctx.moveTo(u(tx), u(sgn * ty)); ctx.lineTo(u(tx + 2.5), u(sgn * (ty + 1.5))); ctx.stroke();
+    }
+    // poignée et gemme
+    ctx.fillStyle = '#0a0a12'; ctx.fillRect(u(6.5), u(-3.5), u(4), u(7));
+    ctx.fillStyle = '#3a2a5a'; ctx.fillRect(u(7.2), u(-2.8), u(2.6), u(5.6));
+    const gp = 0.6 + 0.4 * Math.sin(t * 5);
+    ctx.fillStyle = `rgba(95,216,255,${gp})`; ctx.fillRect(u(7.6), u(-1.2), u(1.8), u(2.4));
+    // corde lumineuse
+    ctx.strokeStyle = draw > 0 ? 'rgba(160,240,255,0.95)' : 'rgba(230,246,255,0.85)';
+    ctx.lineWidth = Math.max(1, u(0.9));
+    ctx.beginPath(); ctx.moveTo(u(tx), u(-ty)); ctx.lineTo(u(pull), 0); ctx.lineTo(u(tx), u(ty)); ctx.stroke();
+    if (draw > 0) { // flèche encochée avec empennage
+      ctx.strokeStyle = '#0a0a12'; ctx.lineWidth = Math.max(3, u(3.4));
+      ctx.beginPath(); ctx.moveTo(u(pull - 1), 0); ctx.lineTo(u(pull + 19), 0); ctx.stroke();
+      ctx.strokeStyle = '#f0e2c0'; ctx.lineWidth = Math.max(1, u(1.5));
       ctx.beginPath(); ctx.moveTo(u(pull), 0); ctx.lineTo(u(pull + 17), 0); ctx.stroke();
-      ctx.strokeStyle = '#f0e2c0'; ctx.lineWidth = Math.max(1, u(1.6));
-      ctx.beginPath(); ctx.moveTo(u(pull), 0); ctx.lineTo(u(pull + 17), 0); ctx.stroke();
+      ctx.fillStyle = '#cfe3f5';
+      ctx.beginPath(); ctx.moveTo(u(pull + 21), 0); ctx.lineTo(u(pull + 16), u(-2.8)); ctx.lineTo(u(pull + 16), u(2.8)); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#c0485a'; ctx.fillRect(u(pull), u(-2.2), u(3.5), u(1.3)); ctx.fillRect(u(pull), u(0.9), u(3.5), u(1.3));
+      if (draw >= 1) { ctx.fillStyle = `rgba(200,250,255,${0.6 + 0.4 * Math.sin(t * 40)})`; ctx.fillRect(u(pull + 19), u(-1), u(2), u(2)); }
     }
     ctx.restore();
   }
@@ -214,19 +257,28 @@ export class Renderer {
     const spr = this.sprites[e.def.sprite];
     const { ctx, unit } = this;
     this.shadow(e.x, e.y, e.r);
-    const walk = e.def.behavior !== 'boss' ? Math.round(Math.abs(Math.sin(t * 9 + e.id)) * -1.5 * unit) : 0;
+    const walk = e.def.behavior !== 'boss' && !spr.frames ? Math.round(Math.abs(Math.sin(t * 9 + e.id)) * -1.5 * unit) : 0;
+    const stunned = g.time < e.stunUntil;
     const slowed = g.time < e.slowUntil;
     const variant = e.flash > 0 ? 'white' : slowed ? 'ice' : e.elite ? 'elite' : null;
     const scale = e.elite ? 1.2 : 1;
     let tele = 0;
     if (e.state === 'tele' && !e.boss) tele = Math.round(Math.sin(t * 50) * 1.5 * unit);
+    if (e.elite) { // anneau doré pulsant sous les élites
+      const k = 0.5 + 0.5 * Math.sin(t * 5 + e.id);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255,201,74,${0.45 + 0.35 * k})`; ctx.lineWidth = Math.max(1, unit * 1.5);
+      ctx.beginPath(); ctx.ellipse(this.sx(e.x), this.sy(e.y + e.r * 0.8), (e.r + 6 + 2 * k) * unit, (e.r * 0.45 + 3) * unit, 0, 0, 6.3); ctx.stroke();
+      ctx.fillStyle = `rgba(255,180,60,${0.12 + 0.1 * k})`; ctx.fill();
+      ctx.restore();
+    }
     ctx.save();
     if (scale !== 1) {
       ctx.translate(this.sx(e.x), this.sy(e.y));
       ctx.scale(scale, scale);
       ctx.translate(-this.sx(e.x), -this.sy(e.y));
     }
-    this.sprite(spr, e.x + tele / unit, e.y, { flip: e.face < 0, variant, dy: walk, alpha: e.def.ghost ? 0.62 : 1 });
+    this.sprite(spr, e.x + tele / unit, e.y, { flip: e.face < 0, variant, dy: walk, alpha: e.def.ghost ? 0.72 : 1, frame: stunned ? 0 : (t * (spr.fps || 7) * (0.6 + e.speed / 140) + e.id * 1.7) });
     ctx.restore();
     if (g.time < e.burnUntil) {
       const m = FX_MANIFEST.burn;
@@ -308,20 +360,12 @@ export class Renderer {
   }
 
   drawOrb(o, t) {
-    const { ctx, unit } = this;
-    const x = this.sx(o.x), y = this.sy(o.y);
-    const gr = ctx.createRadialGradient(x, y, 0, x, y, o.r * 2 * unit);
-    gr.addColorStop(0, 'rgba(120,230,255,0.55)');
-    gr.addColorStop(1, 'rgba(120,230,255,0)');
-    ctx.fillStyle = gr;
-    ctx.fillRect(x - o.r * 2 * unit, y - o.r * 2 * unit, o.r * 4 * unit, o.r * 4 * unit);
-    ctx.fillStyle = '#0a0a12';
-    ctx.fillRect(x - Math.round(5 * unit), y - Math.round(5 * unit), Math.round(10 * unit), Math.round(10 * unit));
-    ctx.fillStyle = '#8fe8ff';
-    ctx.fillRect(x - Math.round(4 * unit), y - Math.round(4 * unit), Math.round(8 * unit), Math.round(8 * unit));
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(x - Math.round(2 * unit), y - Math.round(3 * unit), Math.round(3 * unit), Math.round(3 * unit));
+    const m = FX_MANIFEST.orb;
+    if (m && this.fxImgs.orb) { this.drawFxFrame('orb', Math.floor(t * m.fps + o.x) % m.n, o.x, o.y, 0, 1.3); return; }
+    const { ctx, unit } = this, x = this.sx(o.x), y = this.sy(o.y);
+    ctx.fillStyle = '#8fe8ff'; ctx.fillRect(x - Math.round(4 * unit), y - Math.round(4 * unit), Math.round(8 * unit), Math.round(8 * unit));
   }
+
 
   drawWave(s) {
     const { ctx, unit } = this;
@@ -386,6 +430,101 @@ export class Renderer {
     if (angle) ctx.rotate(angle);
     ctx.drawImage(img, i * m.w, 0, m.w, m.h, Math.round(-m.px * k), Math.round(-m.py * k), Math.round(m.w * k), Math.round(m.h * k));
     ctx.restore();
+  }
+
+  drawDecor(g, t, reduced) {
+    const { ctx, unit } = this, D = this.decor;
+    for (const a of D.anim) if (a.ground) this.drawAnimDecor(a, t);
+    if (this.decorImg) {
+      for (const s of D.statics) {
+        const m = DECOR_MANIFEST[s.k];
+        if (!this.visible(s.x, s.y, 30)) continue;
+        const w = Math.round(m.w * unit), h = Math.round(m.h * unit);
+        const x = this.sx(s.x) - (w >> 1), y = this.sy(s.y) - h;
+        if (s.flip) {
+          ctx.save(); ctx.translate(x + w, y); ctx.scale(-1, 1);
+          ctx.drawImage(this.decorImg, m.x, m.y, m.w, m.h, 0, 0, w, h); ctx.restore();
+        } else ctx.drawImage(this.decorImg, m.x, m.y, m.w, m.h, x, y, w, h);
+      }
+    }
+    for (const a of D.anim) if (!a.ground) this.drawAnimDecor(a, t);
+    if (!reduced) this.drawEmbers(t);
+  }
+
+  drawAnimDecor(a, t) {
+    const m = FX_MANIFEST[a.fx];
+    if (!m || !this.visible(a.x, a.y, Math.max(m.w, m.h) * ART_UNIT)) return;
+    this.drawFxFrame(a.fx, Math.floor((t + a.ph) * m.fps) % m.n, a.x, a.y, 0, 1);
+  }
+
+  /** Braises qui montent des braseros. */
+  drawEmbers(t) {
+    const { ctx, unit } = this;
+    for (const a of this.decor.anim) {
+      if (a.fx !== 'brazier' || !this.visible(a.x, a.y, 80)) continue;
+      for (let i = 0; i < 7; i++) {
+        const k = (t * 0.45 + i / 7 + a.ph) % 1;
+        const x = a.x + Math.sin(t * 2 + i * 1.7 + a.ph) * (6 + k * 10), y = a.y - 40 - k * 70;
+        ctx.globalAlpha = (1 - k) * 0.9;
+        ctx.fillStyle = k < 0.4 ? '#ffe680' : '#ff7a2a';
+        ctx.fillRect(this.sx(x), this.sy(y), Math.max(1, Math.round(unit * 1.5)), Math.max(1, Math.round(unit * 1.5)));
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** Halos de lumière additifs (feux, cristaux, champignons) qui vacillent. */
+  drawLights(g, t) {
+    const { ctx, unit } = this;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const l of this.decor.lights) {
+      if (!this.visible(l.x, l.y, l.r)) continue;
+      const f = 0.75 + 0.15 * Math.sin(t * 7 + l.ph) + 0.1 * Math.sin(t * 13.3 + l.ph * 2);
+      const img = this.glowSprite(l.color, l.r);
+      const r = l.r * unit;
+      ctx.globalAlpha = f;
+      ctx.drawImage(img, this.sx(l.x) - r, this.sy(l.y) - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = 1;
+    // lueur des flèches élémentaires
+    for (const s of g.pProj.items) {
+      if (!(s.fire || s.volt) || !this.visible(s.x, s.y, 30)) continue;
+      const r = 22 * unit;
+      ctx.drawImage(this.glowSprite(s.fire ? '#ff8c28' : '#ffdc3c', 22, 0.28), this.sx(s.x) - r, this.sy(s.y) - r, r * 2, r * 2);
+    }
+    ctx.restore();
+  }
+
+  /** Halo radial précalculé (une fois par couleur). */
+  glowSprite(color, r, a = 0.2) {
+    const key = color + a;
+    this.glowCache ||= {};
+    if (!this.glowCache[key]) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, hexA(color, a)); gr.addColorStop(0.5, hexA(color, a * 0.45)); gr.addColorStop(1, hexA(color, 0));
+      x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+      this.glowCache[key] = c;
+    }
+    return this.glowCache[key];
+  }
+
+  /** Lucioles qui flottent dans l'arène. */
+  drawFlies(t) {
+    const { ctx, unit } = this;
+    for (const f of this.decor.flies) {
+      const x = f.x + Math.sin(t * f.sp + f.ph) * 40 + Math.sin(t * f.sp * 2.3 + f.ph) * 10;
+      const y = f.y + Math.cos(t * f.sp * 0.8 + f.ph) * 30;
+      if (!this.visible(x, y, 10)) continue;
+      const a = Math.max(0, Math.sin(t * 2.2 + f.ph * 3));
+      if (a < 0.05) continue;
+      const px = this.sx(x), py = this.sy(y), s = Math.max(1, Math.round(unit * 1.2));
+      ctx.globalAlpha = a * 0.35; ctx.fillStyle = f.c; ctx.fillRect(px - s, py - s, s * 3, s * 3);
+      ctx.globalAlpha = a; ctx.fillRect(px, py, s, s);
+    }
+    ctx.globalAlpha = 1;
   }
 
   /** Dague en pixel art, pointe vers +x. */
@@ -478,10 +617,33 @@ export class Renderer {
   drawShot(s) {
     const { ctx, unit } = this;
     const x = this.sx(s.x), y = this.sy(s.y), r = Math.round((s.r + 1) * unit);
+    const ang = Math.atan2(s.vy, s.vx);
+    if ((s.style === 'eorb' || s.style === 'egreen') && this.fxImgs[s.style]) {
+      const m = FX_MANIFEST[s.style];
+      this.drawFxFrame(s.style, Math.floor(performance.now() / 1000 * m.fps + s.x) % m.n, s.x, s.y, ang, 1.3);
+      return;
+    }
+    if (s.style === 'bolt') { // carreau d'arbalète
+      ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+      ctx.fillStyle = '#0a0a12'; ctx.fillRect(Math.round(-8 * unit), Math.round(-2 * unit), Math.round(14 * unit), Math.round(4 * unit));
+      ctx.fillStyle = '#8a6a44'; ctx.fillRect(Math.round(-7 * unit), Math.round(-0.8 * unit), Math.round(10 * unit), Math.max(1, Math.round(1.6 * unit)));
+      ctx.fillStyle = '#ff8a4a'; ctx.fillRect(Math.round(3 * unit), Math.round(-1.5 * unit), Math.round(3 * unit), Math.round(3 * unit));
+      ctx.restore(); return;
+    }
+    if (s.style === 'rock') {
+      ctx.fillStyle = '#0a0a12'; ctx.beginPath(); ctx.arc(x, y, r + 1, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#6c6c7c'; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.fill();
+      ctx.fillStyle = '#a4a4b2'; ctx.fillRect(x - Math.round(r / 2), y - Math.round(r / 2), Math.max(1, Math.round(r / 2)), Math.max(1, Math.round(r / 2)));
+      return;
+    }
+    const gr = ctx.createRadialGradient(x, y, 0, x, y, r * 2.4);
+    gr.addColorStop(0, 'rgba(255,170,60,0.5)'); gr.addColorStop(1, 'rgba(255,170,60,0)');
+    ctx.fillStyle = gr; ctx.fillRect(x - r * 2.4, y - r * 2.4, r * 4.8, r * 4.8);
     ctx.fillStyle = '#0a0a12'; ctx.fillRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2);
     ctx.fillStyle = '#ffb347'; ctx.fillRect(x - r, y - r, r * 2, r * 2);
     ctx.fillStyle = '#fff2c0'; ctx.fillRect(x - Math.round(r / 2), y - Math.round(r / 2), r, r);
   }
+
 
   drawParticles(g) {
     const { ctx, unit } = this;
@@ -508,4 +670,9 @@ export class Renderer {
     }
     ctx.globalAlpha = 1;
   }
+}
+
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }

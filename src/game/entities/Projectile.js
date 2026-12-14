@@ -44,6 +44,7 @@ function arrowHit(g, s, e) {
   const dmg = s.damage * (crit ? B.player.critMult : 1);
   g.damageEnemy(e, dmg, { crit, angle: s.angle, knock: 0.45, effects: true, source: 'arrow' });
   if (crit) g.addFx('crit', e.x, e.y + 6, { angle: s.angle });
+  else if (g.time - (g.lastHitFx || 0) > 0.04) { g.lastHitFx = g.time; g.addFx('hit', e.x - Math.cos(s.angle) * e.r, e.y - Math.sin(s.angle) * e.r, { angle: s.angle }); }
   if (s.volt) g.chainLightning(e, s.damage * st.chainDmg, st.chain);
   if (s.explode) g.explode(e.x, e.y, st.explodeR, s.damage * st.explodeDmg, e);
   if (s.rico > 0) {

@@ -39,8 +39,8 @@ export function updateDrops(g, dt) {
     }
     if (dist < p.r + 6) {
       if (d.kind === 'xp') g.addXp(d.value);
-      else if (d.kind === 'coin') g.addCoin(d.value);
-      else if (d.kind === 'heart') g.heal(d.value, true);
+      else if (d.kind === 'coin') { g.addCoin(d.value); g.addFx('collect', d.x, d.y + 4); }
+      else if (d.kind === 'heart') { g.heal(d.value, true); g.addFx('heal', g.player.x, g.player.y + 12, { essential: true }); }
       g.emit(d.kind === 'xp' ? 'gem' : d.kind === 'coin' ? 'coin' : 'heal', {});
       return false;
     }

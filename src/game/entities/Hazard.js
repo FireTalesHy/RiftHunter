@@ -47,6 +47,7 @@ export function updateHazard(h, g, dt) {
       h.fade = 0.2;
       if (playerInHazard(h, g.player)) g.hurtPlayer(h.damage, h.source);
       g.burst(h.x, h.y, '#ffb347', 4, 60);
+      if (h.kind === 'circle' && h.r >= 22 && !h.owner) g.addFx('slam', h.x, h.y + 4, { scale: h.r / 50 });
     }
     if (h.fired) {
       h.fade -= dt;
