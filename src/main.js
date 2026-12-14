@@ -10,10 +10,10 @@ import { App } from './app/App.js';
 async function main() {
   const save = loadSave();
   const persist = (s) => persistSave(s);
-  const { sprites, tiles, fx, decor } = await boot();
+  const { sprites, tiles, fx } = await boot();
   const game = new ArenaScene({ save, persist });
   const canvas = document.getElementById('game');
-  const renderer = new Renderer(canvas, sprites, tiles, fx, decor);
+  const renderer = new Renderer(canvas, sprites, tiles, fx);
   const audio = new AudioSystem(save);
   audio.attach(game);
   const root = document.getElementById('app');

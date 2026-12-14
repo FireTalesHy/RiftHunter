@@ -1,5 +1,5 @@
 // Service worker : met le jeu en cache pour un fonctionnement hors ligne (réseau d'abord pour rester à jour).
-const CACHE = 'rifthunter-v4';
+const CACHE = 'rifthunter-v5';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './styles/theme.css', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

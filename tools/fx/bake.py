@@ -57,8 +57,7 @@ SPECS = {
     'orb': ('arcane/arcane-orb', {'palette': ELEC}, 12, 30, 'center'),
     'eorb': ('projectiles/plasma-shot', {'palette': ARCANE}, 15, 26),
     'egreen': ('projectiles/plasma-shot', {'palette': GREEN}, 15, 26),
-    # décor animé
-    'brazier': ('fire/brazier', {}, 12, 64),
+}, 12, 64),
     'torch': ('fire/torch', {}, 12, 40),
     'candle': ('fire/candle', {}, 10, 26),
     'spirit_flame': ('fire/spirit-flame', {}, 10, 34),

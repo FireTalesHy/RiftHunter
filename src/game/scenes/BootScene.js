@@ -17,7 +17,6 @@ export async function boot() {
   const sprites = buildSprites();
   const tiles = buildFloorTiles();
   const fx = await Promise.race([loadFx(), new Promise((r) => setTimeout(() => r({}), 4000))]);
-  const decor = await new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = './assets/decor/decor.png'; });
   const overridden = await Promise.race([loadOverrides(sprites), new Promise((r) => setTimeout(() => r(0), 2500))]);
-  return { sprites, tiles, fx, decor, overridden };
+  return { sprites, tiles, fx, overridden };
 }

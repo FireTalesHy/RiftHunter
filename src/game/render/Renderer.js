@@ -2,18 +2,14 @@ import { BALANCE as B } from '../config/balance.js';
 import { ART_UNIT } from './sprites.js';
 import { createRng } from '../systems/mathutil.js';
 import { FX_MANIFEST } from './fxManifest.js';
-import { DECOR_MANIFEST } from './decorManifest.js';
-import { buildDecor } from './Decor.js';
 
 const GROUND_FX = new Set(['portal', 'boss_in']);
 
 const TILE_WORLD = 32 * ART_UNIT;
 
 export class Renderer {
-  constructor(canvas, sprites, tiles, fxImgs = {}, decorImg = null) {
+  constructor(canvas, sprites, tiles, fxImgs = {}) {
     this.fxImgs = fxImgs;
-    this.decorImg = decorImg;
-    this.decor = buildDecor(B.arena.size / 2);
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.sprites = sprites;
@@ -60,7 +56,6 @@ export class Renderer {
     ctx.fillRect(0, 0, w, h);
     this.drawFloor(g, t, reduced);
 
-    this.drawDecor(g, t, reduced);
     this.drawObstacles(g, t);
     for (const f of g.fx) if (GROUND_FX.has(f.name)) this.drawFx(f);
     for (const hz of g.hazards.items) this.drawHazard(hz, g);
@@ -85,7 +80,7 @@ export class Renderer {
     for (const r of g.rings) this.drawRing(r);
     for (const b of g.bolts) this.drawBolt(b);
     for (const f of g.fx) if (!GROUND_FX.has(f.name)) this.drawFx(f);
-    if (!reduced) { this.drawLights(g, t); this.drawFlies(t); }
+    if (!reduced) this.drawLights(g, t);
     this.drawParticles(g);
     this.drawTexts(g);
     if (!reduced) this.drawFog(t);
@@ -432,61 +427,11 @@ export class Renderer {
     ctx.restore();
   }
 
-  drawDecor(g, t, reduced) {
-    const { ctx, unit } = this, D = this.decor;
-    for (const a of D.anim) if (a.ground) this.drawAnimDecor(a, t);
-    if (this.decorImg) {
-      for (const s of D.statics) {
-        const m = DECOR_MANIFEST[s.k];
-        if (!this.visible(s.x, s.y, 30)) continue;
-        const w = Math.round(m.w * unit), h = Math.round(m.h * unit);
-        const x = this.sx(s.x) - (w >> 1), y = this.sy(s.y) - h;
-        if (s.flip) {
-          ctx.save(); ctx.translate(x + w, y); ctx.scale(-1, 1);
-          ctx.drawImage(this.decorImg, m.x, m.y, m.w, m.h, 0, 0, w, h); ctx.restore();
-        } else ctx.drawImage(this.decorImg, m.x, m.y, m.w, m.h, x, y, w, h);
-      }
-    }
-    for (const a of D.anim) if (!a.ground) this.drawAnimDecor(a, t);
-    if (!reduced) this.drawEmbers(t);
-  }
-
-  drawAnimDecor(a, t) {
-    const m = FX_MANIFEST[a.fx];
-    if (!m || !this.visible(a.x, a.y, Math.max(m.w, m.h) * ART_UNIT)) return;
-    this.drawFxFrame(a.fx, Math.floor((t + a.ph) * m.fps) % m.n, a.x, a.y, 0, 1);
-  }
-
-  /** Braises qui montent des braseros. */
-  drawEmbers(t) {
-    const { ctx, unit } = this;
-    for (const a of this.decor.anim) {
-      if (a.fx !== 'brazier' || !this.visible(a.x, a.y, 80)) continue;
-      for (let i = 0; i < 7; i++) {
-        const k = (t * 0.45 + i / 7 + a.ph) % 1;
-        const x = a.x + Math.sin(t * 2 + i * 1.7 + a.ph) * (6 + k * 10), y = a.y - 40 - k * 70;
-        ctx.globalAlpha = (1 - k) * 0.9;
-        ctx.fillStyle = k < 0.4 ? '#ffe680' : '#ff7a2a';
-        ctx.fillRect(this.sx(x), this.sy(y), Math.max(1, Math.round(unit * 1.5)), Math.max(1, Math.round(unit * 1.5)));
-      }
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  /** Halos de lumière additifs (feux, cristaux, champignons) qui vacillent. */
+  /** Lueur additive autour des flèches élémentaires. */
   drawLights(g, t) {
     const { ctx, unit } = this;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (const l of this.decor.lights) {
-      if (!this.visible(l.x, l.y, l.r)) continue;
-      const f = 0.75 + 0.15 * Math.sin(t * 7 + l.ph) + 0.1 * Math.sin(t * 13.3 + l.ph * 2);
-      const img = this.glowSprite(l.color, l.r);
-      const r = l.r * unit;
-      ctx.globalAlpha = f;
-      ctx.drawImage(img, this.sx(l.x) - r, this.sy(l.y) - r, r * 2, r * 2);
-    }
-    ctx.globalAlpha = 1;
     // lueur des flèches élémentaires
     for (const s of g.pProj.items) {
       if (!(s.fire || s.volt) || !this.visible(s.x, s.y, 30)) continue;
@@ -509,22 +454,6 @@ export class Renderer {
       this.glowCache[key] = c;
     }
     return this.glowCache[key];
-  }
-
-  /** Lucioles qui flottent dans l'arène. */
-  drawFlies(t) {
-    const { ctx, unit } = this;
-    for (const f of this.decor.flies) {
-      const x = f.x + Math.sin(t * f.sp + f.ph) * 40 + Math.sin(t * f.sp * 2.3 + f.ph) * 10;
-      const y = f.y + Math.cos(t * f.sp * 0.8 + f.ph) * 30;
-      if (!this.visible(x, y, 10)) continue;
-      const a = Math.max(0, Math.sin(t * 2.2 + f.ph * 3));
-      if (a < 0.05) continue;
-      const px = this.sx(x), py = this.sy(y), s = Math.max(1, Math.round(unit * 1.2));
-      ctx.globalAlpha = a * 0.35; ctx.fillStyle = f.c; ctx.fillRect(px - s, py - s, s * 3, s * 3);
-      ctx.globalAlpha = a; ctx.fillRect(px, py, s, s);
-    }
-    ctx.globalAlpha = 1;
   }
 
   /** Dague en pixel art, pointe vers +x. */

@@ -43,7 +43,6 @@ PIXELFX=/tmp/pixelfx python3 tools/fx/bake.py
 
 ## Graphismes
 - **Héros, monstres et boss** : sprites ombrés à 4 images d'animation, générés par `tools/sprites/gen.py` (formes éclairées, contour, reflets, yeux lumineux) dans `assets/sprites/hd-*.png`. Relancer `python3 tools/sprites/gen.py` après modification. L'arc du héros est dessiné en code (`drawBow` dans `Renderer.js`).
-- **Décor** : os, crânes, rochers, champignons et cristaux lumineux, herbes, épées plantées, bannières, stèles (`tools/sprites/decor.py` → `assets/decor/`), plus braseros, torches, bougies, flammes spectrales, flaques toxiques, cristaux de glace et cercle runique animés (pixelfx), halos de lumière et lucioles. Placement dans `src/game/render/Decor.js`.
 - **Effets** : impacts, morts, montée de niveau, soins, pièces, coups reçus, ondes de choc, orbes, projectiles ennemis… tous issus de pixelfx (voir plus haut).
 
 ## Remplacer les sprites
